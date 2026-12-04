@@ -890,6 +890,36 @@ assert.equal(efetivoCorrenteComSubstituicao.find(entry => entry.bombeiro.id === 
 assert.equal(efetivoCorrenteComSubstituicao.find(entry => entry.bombeiro.id === apoio.id)?.cargoExercido, 'BA-LR',
   'Substituto entra na vaga de LR que estava sendo coberta');
 
+// Troca de serviço: quem entrou pela troca é substituído; o substituto fica com a vaga da troca.
+const caminada = bombeiro('caminada', 'BA-2', 'Bravo', 'Caminada');
+const alves = bombeiro('alves', 'BA-2', 'Charlie', 'Alves');
+const bombeirosComTroca = [...bombeiros, caminada, alves];
+const trocaPalemCaminada = {
+  id: 'troca-palem-caminada',
+  status: 'signed',
+  filled_data: {
+    nome_solicitante: ba2.nomeCompleto,
+    funcao_solicitante: ba2.cargo,
+    nome_solicitado: caminada.nomeCompleto,
+    funcao_solicitado: caminada.cargo,
+    data_solicitada: '2026-07-21',
+    data_folga_solicitado: '2026-07-24',
+  },
+};
+const efetivoTrocaComSubstituicao = montarEfetivoOperacional({
+  bombeiros: bombeirosComTroca,
+  feriasGozo: [],
+  vigencias: [vigenciaSubstituicaoDe(caminada, alves)],
+  trocaFills: [trocaPalemCaminada],
+  equipe: 'Alfa',
+  dataPlantao: '2026-07-21',
+});
+assert.equal(efetivoTrocaComSubstituicao.some(entry => entry.bombeiro.id === ba2.id), false, 'Quem trocou continua fora');
+assert.equal(efetivoTrocaComSubstituicao.some(entry => entry.bombeiro.id === caminada.id), false,
+  'Quem entrou pela troca e foi substituído sai do plantão');
+assert.equal(efetivoTrocaComSubstituicao.find(entry => entry.bombeiro.id === alves.id)?.cargoExercido, 'BA-2',
+  'Substituto entra na vaga da troca');
+
 const inssIndeterminadoSemExtras = {
   id: 'inss-sem-extra',
   funcionarioId: lr.id,

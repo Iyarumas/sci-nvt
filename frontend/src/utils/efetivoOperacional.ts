@@ -503,8 +503,12 @@ export function montarEfetivoOperacional(params: {
   const ativos = bombeiros.filter(b => !b.dataDesligamento);
   const porId = new Map(ativos.map(b => [b.id, b]));
 
-  // Substituição/afastamento lançado para quem está cobrindo férias de outra pessoa: o ausente sai
-  // do plantão e o substituto assume a vaga coberta (equipe e função de quem está de férias).
+  const trocasResolvidas = aplicarTrocas
+    ? montarTrocasServicoResolvidas({ bombeiros: ativos, trocaFills, vigencias, feriasGozo, escalasCompletas, equipe, dataPlantao })
+    : [];
+
+  // Substituição/afastamento lançado para quem está cobrindo outra pessoa (troca de serviço no
+  // plantão, férias ou corrente): o ausente sai do plantão e o substituto assume a vaga coberta.
   const ausentesPorSubstituicao = new Set<string>();
   const vagaHerdada = new Map<string, { equipe: string; cargo: string }>();
   for (const v of vigencias) {
@@ -512,6 +516,11 @@ export function montarEfetivoOperacional(params: {
     if (v.motivo !== 'substituicao' && v.motivo !== 'afastamento') continue;
     if (!estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim)) continue;
     ausentesPorSubstituicao.add(v.funcionarioOriginalId);
+    const trocaDoAusente = trocasResolvidas.find(troca => troca.entrando.id === v.funcionarioOriginalId);
+    if (trocaDoAusente && trocaDoAusente.saindo.id !== v.substitutoId) {
+      vagaHerdada.set(v.id, { equipe, cargo: trocaDoAusente.funcaoSaindo || trocaDoAusente.saindo.cargo });
+      continue;
+    }
     const cobertura = coberturaDaPessoaNoPlantao({ pessoaId: v.funcionarioOriginalId, porId, vigencias, feriasGozo, dataPlantao });
     if (cobertura && cobertura.originalId !== v.substitutoId) {
       vagaHerdada.set(v.id, { equipe: cobertura.equipe, cargo: cobertura.cargo });
@@ -550,9 +559,6 @@ export function montarEfetivoOperacional(params: {
   const trocaExcluidos = new Set<string>();
   const trocaExcluidosNomes = new Set<string>();
   const trocaIncluidos: EfetivoOperacionalEntry[] = [];
-  const trocasResolvidas = aplicarTrocas
-    ? montarTrocasServicoResolvidas({ bombeiros: ativos, trocaFills, vigencias, feriasGozo, escalasCompletas, equipe, dataPlantao })
-    : [];
   for (const troca of trocasResolvidas) {
     trocaExcluidos.add(troca.saindo.id);
     trocaExcluidos.add(troca.entrando.id);
@@ -733,6 +739,7 @@ export function montarEfetivoOperacional(params: {
   }
 
   for (const troca of trocaIncluidos) {
+    if (ausentePorSubstituicao(troca.bombeiro)) continue;
     if (afastadosTemporarios.has(troca.bombeiro.id)) continue;
     if (extraSubstitutos.has(troca.bombeiro.id)) continue;
     adicionar(troca.bombeiro, troca.cargoExercido, troca.substituindo);

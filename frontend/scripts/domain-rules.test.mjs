@@ -712,6 +712,184 @@ assert.deepEqual(
   },
 );
 
+// Ferista cobrindo férias só pelo cadastro das férias (sem vigência) e afastado com extra.
+const gozoChefeComFerista = gozo(ce, {
+  dataInicio: '2026-07-21',
+  dataFim: '2026-07-21',
+  substitutoId: ferista.id,
+  substitutoNome: ferista.nomeCompleto,
+  funcaoSubstituicao: 'BA-CE',
+});
+const efetivoAtestadoFeristaSoNasFerias = montarEfetivoOperacional({
+  bombeiros,
+  feriasGozo: [gozoChefeComFerista],
+  vigencias: [],
+  trocaFills: [],
+  substituicoesTemporarias: [{
+    id: 'afastamento-ferista-gozo',
+    funcionarioId: ferista.id,
+    funcionarioNome: ferista.nomeCompleto,
+    funcionarioCargo: ferista.cargo,
+    substitutoId: apoio.id,
+    substitutoNome: apoio.nomeCompleto,
+    substitutoCargo: apoio.cargo,
+    tipo: 'Afastamento',
+    motivo: 'Atestado Medico',
+    motivoOutro: 'Atestado',
+    plantaoExtra: 'Sim',
+    dataInicio: '2026-07-21',
+    dataFim: '2026-07-21',
+    dias: 1,
+    status: 'Aprovada',
+    observacoesRejeicao: '',
+    criadoPor: 'test',
+    criadoPorNome: 'Test',
+    aprovadoPor: 'admin',
+    aprovadoPorNome: 'Admin',
+    aprovadoEm: '2026-07-21T10:00:00.000Z',
+    cadeiaSubstituicao: [{
+      tipo: 'extra',
+      pessoaId: apoio.id,
+      pessoaNome: apoio.nomeCompleto,
+      pessoaCargo: apoio.cargo,
+      pessoaEquipe: apoio.equipe,
+      cargoOriginal: apoio.cargo,
+      cargoVacante: '',
+      substituindoNome: ferista.nomeCompleto,
+      dataPlantao: '2026-07-21',
+      funcionarioId: ferista.id,
+      funcionarioNome: ferista.nomeCompleto,
+      funcionarioCargo: '',
+      funcionarioEquipe: '',
+      equipePlantao: '',
+      substitutoId: apoio.id,
+      substitutoNome: apoio.nomeCompleto,
+      substitutoCargo: apoio.cargo,
+      cargoExercido: '',
+      plantaoExtra: true,
+    }],
+    createdAt: '',
+    updatedAt: '',
+  }],
+  equipe: 'Alfa',
+  dataPlantao: '2026-07-21',
+});
+assert.equal(efetivoAtestadoFeristaSoNasFerias.some(entry => entry.bombeiro.id === ferista.id), false,
+  'Ferista afastado não pode continuar cobrindo as férias do chefe');
+assert.equal(efetivoAtestadoFeristaSoNasFerias.find(entry => entry.bombeiro.id === apoio.id)?.cargoExercido, 'BA-CE',
+  'Extra do ferista assume a vaga de chefe que ele cobria');
+
+// Substituição lançada para quem cobre férias: quem entra herda a vaga coberta (equipe e função).
+function vigenciaSubstituicaoDe(funcionario, substituto) {
+  return {
+    id: `vig-sub-${funcionario.id}`,
+    substitutoId: substituto.id,
+    substitutoNome: substituto.nomeCompleto,
+    cargoOriginalSubstituto: substituto.cargo,
+    cargoExercido: funcionario.cargo,
+    funcionarioOriginalId: funcionario.id,
+    funcionarioOriginalNome: funcionario.nomeCompleto,
+    cargoOriginalFuncionario: funcionario.cargo,
+    equipe: funcionario.equipe,
+    dataInicio: '2026-07-21',
+    dataFim: '2026-07-21',
+    nivelCascata: 1,
+    motivo: 'substituicao',
+    feriasId: `sub-${funcionario.id}`,
+    ativa: true,
+    createdAt: '',
+  };
+}
+const efetivoSubstituicaoFeristaSoNasFerias = montarEfetivoOperacional({
+  bombeiros,
+  feriasGozo: [gozoChefeComFerista],
+  vigencias: [vigenciaSubstituicaoDe(ferista, apoio)],
+  trocaFills: [],
+  equipe: 'Alfa',
+  dataPlantao: '2026-07-21',
+});
+assert.equal(efetivoSubstituicaoFeristaSoNasFerias.some(entry => entry.bombeiro.id === ferista.id), false,
+  'Ferista substituído sai do plantão da equipe que ele cobria');
+assert.equal(efetivoSubstituicaoFeristaSoNasFerias.some(entry => entry.bombeiro.id === ce.id), false,
+  'Chefe de férias continua fora');
+assert.deepEqual(
+  efetivoSubstituicaoFeristaSoNasFerias.find(entry => entry.bombeiro.id === apoio.id),
+  { bombeiro: apoio, cargoExercido: 'BA-CE', substituindo: { id: ferista.id, nome: ferista.nomeCompleto, cargo: 'BA-CE' } },
+  'Substituto do ferista entra como chefe na Alfa',
+);
+
+const efetivoSubstituicaoFeristaComVigencia = montarEfetivoOperacional({
+  bombeiros,
+  feriasGozo: [],
+  vigencias: [vigenciaFeristaCobrindoChefe, vigenciaSubstituicaoDe(ferista, apoio)],
+  trocaFills: [],
+  equipe: 'Alfa',
+  dataPlantao: '2026-07-21',
+});
+assert.equal(efetivoSubstituicaoFeristaComVigencia.some(entry => entry.bombeiro.id === ferista.id), false);
+assert.equal(efetivoSubstituicaoFeristaComVigencia.find(entry => entry.bombeiro.id === apoio.id)?.cargoExercido, 'BA-CE');
+
+// Membro da própria equipe promovido nas férias do LR e depois substituído.
+const vigenciaBa2CobrindoLr = {
+  ...vigenciaFeristaCobrindoChefe,
+  id: 'vig-ba2-lr',
+  substitutoId: ba2.id,
+  substitutoNome: ba2.nomeCompleto,
+  cargoOriginalSubstituto: ba2.cargo,
+  cargoExercido: 'BA-LR',
+  funcionarioOriginalId: lr.id,
+  funcionarioOriginalNome: lr.nomeCompleto,
+  cargoOriginalFuncionario: 'BA-LR',
+  feriasId: 'ferias-lr',
+};
+const efetivoSubstituicaoBa2Promovido = montarEfetivoOperacional({
+  bombeiros,
+  feriasGozo: [gozo(lr, { dataInicio: '2026-07-21', dataFim: '2026-07-21', substitutoId: ba2.id, funcaoSubstituicao: 'BA-LR' })],
+  vigencias: [vigenciaBa2CobrindoLr, vigenciaSubstituicaoDe(ba2, apoio)],
+  trocaFills: [],
+  equipe: 'Alfa',
+  dataPlantao: '2026-07-21',
+});
+assert.equal(efetivoSubstituicaoBa2Promovido.some(entry => entry.bombeiro.id === ba2.id), false,
+  'Quem foi substituído não aparece no plantão, mesmo cobrindo férias');
+assert.equal(efetivoSubstituicaoBa2Promovido.some(entry => entry.bombeiro.id === lr.id), false);
+assert.equal(efetivoSubstituicaoBa2Promovido.find(entry => entry.bombeiro.id === apoio.id)?.cargoExercido, 'BA-LR',
+  'Substituto herda a função de LR que estava sendo coberta');
+
+// Corrente: chefe de férias → LR sobe para chefe → ferista cobre o LR → ferista é substituído.
+const vigenciaFeristaCobrindoLrNaCorrente = {
+  ...vigenciaFeristaCobrindoChefe,
+  id: 'vig-ferista-lr',
+  cargoExercido: 'BA-LR',
+  funcionarioOriginalId: lr.id,
+  funcionarioOriginalNome: lr.nomeCompleto,
+  cargoOriginalFuncionario: 'BA-LR',
+  nivelCascata: 2,
+  motivo: 'cascata',
+};
+const vigenciaLrCobrindoChefe = {
+  ...vigenciaFeristaCobrindoChefe,
+  id: 'vig-lr-ce',
+  substitutoId: lr.id,
+  substitutoNome: lr.nomeCompleto,
+  cargoOriginalSubstituto: lr.cargo,
+};
+const efetivoCorrenteComSubstituicao = montarEfetivoOperacional({
+  bombeiros,
+  feriasGozo: [gozo(ce, { dataInicio: '2026-07-21', dataFim: '2026-07-21', substitutoId: lr.id, funcaoSubstituicao: 'BA-CE' })],
+  vigencias: [vigenciaLrCobrindoChefe, vigenciaFeristaCobrindoLrNaCorrente, vigenciaSubstituicaoDe(ferista, apoio)],
+  trocaFills: [],
+  equipe: 'Alfa',
+  dataPlantao: '2026-07-21',
+});
+assert.equal(efetivoCorrenteComSubstituicao.some(entry => entry.bombeiro.id === ferista.id), false,
+  'Quem cobria o LR na corrente e foi substituído sai do plantão');
+assert.equal(efetivoCorrenteComSubstituicao.some(entry => entry.bombeiro.id === ce.id), false);
+assert.equal(efetivoCorrenteComSubstituicao.find(entry => entry.bombeiro.id === lr.id)?.cargoExercido, 'BA-CE',
+  'LR continua cobrindo o chefe');
+assert.equal(efetivoCorrenteComSubstituicao.find(entry => entry.bombeiro.id === apoio.id)?.cargoExercido, 'BA-LR',
+  'Substituto entra na vaga de LR que estava sendo coberta');
+
 const inssIndeterminadoSemExtras = {
   id: 'inss-sem-extra',
   funcionarioId: lr.id,

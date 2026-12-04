@@ -32,6 +32,8 @@ import { AlertModal } from '../../components/ui/AlertModal';
 import { estaNoPeriodoISO, formatarDataBR } from '../../utils/datas';
 import { equipeEstaNoPlantao } from '../../utils/equipes';
 import { listarVigencias, type VigenciaSubstituicao } from '../../services/vigenciaSubstituicaoService';
+import { listarFeriasGozo } from '../../services/feriasService';
+import type { FeriasGozo } from '../../types/ferias';
 import { PageTour } from '../../components/ui/PageTour';
 import { agruparAfastamentosIndeterminados } from '../../utils/afastamentos';
 
@@ -186,6 +188,7 @@ function contextoPessoaNoPlantao(
   dataPlantao: string,
   vigencias: VigenciaSubstituicao[],
   bombeiros: Bombeiro[],
+  feriasGozo: FeriasGozo[] = [],
 ): Omit<PlantaoAfastamento, 'dataPlantao'> {
   const vigencia = vigencias.find(v =>
     v.ativa &&
@@ -195,6 +198,24 @@ function contextoPessoaNoPlantao(
   );
 
   if (!vigencia) {
+    // Sem vigência, a pessoa pode estar cobrindo férias só pelo cadastro das férias.
+    const gozo = feriasGozo.find(g =>
+      g.substitutoId === pessoa.id &&
+      g.funcionarioId !== pessoa.id &&
+      estaNoPeriodoISO(dataPlantao, g.dataInicio, g.dataFim)
+    );
+    const original = gozo ? bombeiros.find(b => b.id === gozo.funcionarioId) : undefined;
+    if (gozo) {
+      const cargoExercido = gozo.funcaoSubstituicao || original?.cargo || pessoa.cargo;
+      return {
+        equipePlantao: original?.equipe || gozo.equipe || pessoa.equipe,
+        cargoExercido,
+        cargoAfastado: cargoExercido,
+        substituindoId: gozo.funcionarioId,
+        substituindoNome: original?.nomeCompleto || gozo.funcionarioNome,
+        substituindoCargo: original?.cargo || cargoExercido,
+      };
+    }
     return {
       equipePlantao: pessoa.equipe,
       cargoExercido: pessoa.cargo,
@@ -222,6 +243,7 @@ function listarPlantoesNoPeriodo(
   dataFim: string,
   vigencias: VigenciaSubstituicao[],
   bombeiros: Bombeiro[],
+  feriasGozo: FeriasGozo[] = [],
 ): PlantaoAfastamento[] {
   const inicio = parseDataLocal(dataInicio);
   const fim = parseDataLocal(dataFim);
@@ -230,7 +252,7 @@ function listarPlantoesNoPeriodo(
   const atual = new Date(inicio);
   while (atual <= fim) {
     const dataPlantao = dataLocalISO(atual);
-    const contexto = contextoPessoaNoPlantao(pessoa, dataPlantao, vigencias, bombeiros);
+    const contexto = contextoPessoaNoPlantao(pessoa, dataPlantao, vigencias, bombeiros, feriasGozo);
     if (equipeEstaNoPlantao(contexto.equipePlantao, atual)) {
       plantoes.push({ dataPlantao, ...contexto });
     }
@@ -296,6 +318,7 @@ export function Substituicoes() {
   const [tab, setTab] = useState<Tab>('lista');
   const [allBombeiros, setAllBombeiros] = useState<Bombeiro[]>([]);
   const [vigencias, setVigencias] = useState<VigenciaSubstituicao[]>([]);
+  const [feriasGozo, setFeriasGozo] = useState<FeriasGozo[]>([]);
   const [subs, setSubs] = useState<SubstituicaoTemporaria[]>([]);
   const [termo, setTermo] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
@@ -355,14 +378,16 @@ export function Substituicoes() {
   }, []);
 
   async function carregar() {
-    const [b, s, v] = await Promise.all([
+    const [b, s, v, g] = await Promise.all([
       listarBombeiros(),
       listarSubstituicoesTemporarias(),
       listarVigencias({ ativa: true }).catch(() => []),
+      listarFeriasGozo().catch(() => []),
     ]);
     setAllBombeiros(b);
     setSubs(s);
     setVigencias(v);
+    setFeriasGozo(g);
   }
 
   useEffect(() => {
@@ -406,8 +431,8 @@ export function Substituicoes() {
 
   const plantoesAfastamento = useMemo(() => {
     if (formTipo !== 'Afastamento' || !formSubstituido || !formDataInicio || !dataFimExtrasCalculada) return [];
-    return listarPlantoesNoPeriodo(formSubstituido, formDataInicio, dataFimExtrasCalculada, vigencias, activeBombeiros);
-  }, [activeBombeiros, dataFimExtrasCalculada, formDataInicio, formSubstituido, formTipo, vigencias]);
+    return listarPlantoesNoPeriodo(formSubstituido, formDataInicio, dataFimExtrasCalculada, vigencias, activeBombeiros, feriasGozo);
+  }, [activeBombeiros, dataFimExtrasCalculada, feriasGozo, formDataInicio, formSubstituido, formTipo, vigencias]);
 
   useEffect(() => {
     if (formTipo !== 'Afastamento' || plantoesAfastamento.length === 0) {

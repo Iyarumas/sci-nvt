@@ -503,17 +503,41 @@ export function montarEfetivoOperacional(params: {
   const ativos = bombeiros.filter(b => !b.dataDesligamento);
   const porId = new Map(ativos.map(b => [b.id, b]));
 
+  // Substituição/afastamento lançado para quem está cobrindo férias de outra pessoa: o ausente sai
+  // do plantão e o substituto assume a vaga coberta (equipe e função de quem está de férias).
+  const ausentesPorSubstituicao = new Set<string>();
+  const vagaHerdada = new Map<string, { equipe: string; cargo: string }>();
+  for (const v of vigencias) {
+    if (!v.ativa || !v.substitutoId || v.substitutoId === v.funcionarioOriginalId) continue;
+    if (v.motivo !== 'substituicao' && v.motivo !== 'afastamento') continue;
+    if (!estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim)) continue;
+    ausentesPorSubstituicao.add(v.funcionarioOriginalId);
+    const cobertura = coberturaDaPessoaNoPlantao({ pessoaId: v.funcionarioOriginalId, porId, vigencias, feriasGozo, dataPlantao });
+    if (cobertura && cobertura.originalId !== v.substitutoId) {
+      vagaHerdada.set(v.id, { equipe: cobertura.equipe, cargo: cobertura.cargo });
+    }
+  }
+  const ausentePorSubstituicao = (bombeiro: Bombeiro): boolean => ausentesPorSubstituicao.has(bombeiro.id);
+
   const equipeDaVaga = (v: VigenciaSubstituicao): string => {
+    const herdada = vagaHerdada.get(v.id);
+    if (herdada?.equipe) return herdada.equipe;
     const original = porId.get(v.funcionarioOriginalId);
     return original?.equipe || v.equipe;
   };
 
-  const vigenciasNoDia = vigencias.filter(v =>
-    v.ativa &&
-    v.substitutoId &&
-    estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim) &&
-    equipeDaVaga(v) === equipe
-  );
+  const vigenciasNoDia = vigencias
+    .filter(v =>
+      v.ativa &&
+      v.substitutoId &&
+      estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim) &&
+      equipeDaVaga(v) === equipe
+    )
+    .map(v => {
+      const herdada = vagaHerdada.get(v.id);
+      if (!herdada?.cargo) return v;
+      return { ...v, cargoExercido: herdada.cargo, cargoOriginalFuncionario: herdada.cargo };
+    });
   const vigenciasReais = vigenciasNoDia.filter(v => v.substitutoId !== v.funcionarioOriginalId);
   const vigenciasAuto = vigenciasNoDia.filter(v => v.substitutoId === v.funcionarioOriginalId);
   const realPorOriginal = new Map<string, VigenciaSubstituicao>();
@@ -557,6 +581,7 @@ export function montarEfetivoOperacional(params: {
     substituicoes: substituicoesTemporarias,
     porId,
     vigencias,
+    feriasGozo,
     equipe,
     dataPlantao,
   });
@@ -564,6 +589,7 @@ export function montarEfetivoOperacional(params: {
     substituicoes: substituicoesTemporarias,
     porId,
     vigencias,
+    feriasGozo,
     equipe,
     dataPlantao,
   });
@@ -602,6 +628,7 @@ export function montarEfetivoOperacional(params: {
   for (const membroMensal of montarMembrosEscalaMensalPlantao({ bombeiros: ativos, escalasCompletas, vigencias, feriasGozo, equipe, dataPlantao })) {
     const membro = membroMensal.bombeiro;
     if (excluidoPorTroca(membro)) continue;
+    if (ausentePorSubstituicao(membro)) continue;
     if (
       afastadosTemporarios.has(membro.id) ||
       extraAfastados.has(membro.id) ||
@@ -641,6 +668,7 @@ export function montarEfetivoOperacional(params: {
 
   for (const membro of ativos.filter(b => b.equipe === equipe)) {
     if (excluidoPorTroca(membro)) continue;
+    if (ausentePorSubstituicao(membro)) continue;
     if (
       afastadosTemporarios.has(membro.id) ||
       extraAfastados.has(membro.id) ||
@@ -692,6 +720,7 @@ export function montarEfetivoOperacional(params: {
 
   for (const v of vigenciasReais) {
     if (afastadosTemporarios.has(v.substitutoId)) continue;
+    if (ausentesPorSubstituicao.has(v.substitutoId)) continue;
     if (extraSubstitutos.has(v.substitutoId)) continue;
     const substituto = porId.get(v.substitutoId);
     if (!substituto) continue;
@@ -711,6 +740,7 @@ export function montarEfetivoOperacional(params: {
 
   for (const fallback of fallbackPorSubstituto.values()) {
     if (afastadosTemporarios.has(fallback.substituto.id)) continue;
+    if (ausentePorSubstituicao(fallback.substituto)) continue;
     if (extraSubstitutos.has(fallback.substituto.id)) continue;
     if (excluidoPorTroca(fallback.substituto)) continue;
     adicionar(fallback.substituto, fallback.cargo, {
@@ -813,28 +843,66 @@ export function montarGuarnicoesExercicio(params: {
   };
 }
 
+/**
+ * Vaga que a pessoa está cobrindo no plantão: pela vigência (corrente de substituição) ou, sem
+ * vigência, pelas férias em que ela foi escolhida como substituta. Quem substituir essa pessoa
+ * herda essa vaga (equipe e função), e não a equipe/cargo de cadastro dela.
+ */
+export function coberturaDaPessoaNoPlantao(params: {
+  pessoaId: string;
+  porId: ReadonlyMap<string, Bombeiro>;
+  vigencias?: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
+  dataPlantao: string;
+}): { equipe: string; cargo: string; originalId: string } | null {
+  const { pessoaId, porId, vigencias = [], feriasGozo = [], dataPlantao } = params;
+  if (!pessoaId || !dataPlantao) return null;
+  const vigencia = vigencias.find(v =>
+    v.ativa &&
+    v.substitutoId === pessoaId &&
+    v.substitutoId !== v.funcionarioOriginalId &&
+    estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim)
+  );
+  if (vigencia) {
+    return {
+      equipe: porId.get(vigencia.funcionarioOriginalId)?.equipe || vigencia.equipe,
+      cargo: vigencia.cargoExercido || vigencia.cargoOriginalFuncionario,
+      originalId: vigencia.funcionarioOriginalId,
+    };
+  }
+  const gozo = feriasGozo.find(g =>
+    g.substitutoId === pessoaId &&
+    g.funcionarioId !== pessoaId &&
+    estaNoPeriodoISO(dataPlantao, g.dataInicio, g.dataFim)
+  );
+  if (gozo) {
+    const original = porId.get(gozo.funcionarioId);
+    return {
+      equipe: original?.equipe || gozo.equipe,
+      cargo: gozo.funcaoSubstituicao || original?.cargo || '',
+      originalId: gozo.funcionarioId,
+    };
+  }
+  return null;
+}
+
 function contextoAfastamentoNoPlantao(params: {
   sub: SubstituicaoTemporaria;
   porId: Map<string, Bombeiro>;
   vigencias: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   dataPlantao: string;
 }): AfastamentoResolvido | null {
-  const { sub, porId, vigencias, dataPlantao } = params;
+  const { sub, porId, vigencias, feriasGozo, dataPlantao } = params;
   const ausente = porId.get(sub.funcionarioId);
   if (!ausente) return null;
 
-  const vigencia = vigencias.find(v =>
-    v.ativa &&
-    v.substitutoId === sub.funcionarioId &&
-    v.substitutoId !== v.funcionarioOriginalId &&
-    estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim)
-  );
-  const originalVigencia = vigencia ? porId.get(vigencia.funcionarioOriginalId) : undefined;
+  const cobertura = coberturaDaPessoaNoPlantao({ pessoaId: sub.funcionarioId, porId, vigencias, feriasGozo, dataPlantao });
 
   return {
     ausente,
-    cargoAusente: vigencia?.cargoExercido || sub.funcionarioCargo || ausente.cargo,
-    equipePlantao: originalVigencia?.equipe || vigencia?.equipe || ausente.equipe,
+    cargoAusente: cobertura?.cargo || sub.funcionarioCargo || ausente.cargo,
+    equipePlantao: cobertura?.equipe || ausente.equipe,
   };
 }
 
@@ -842,10 +910,11 @@ function montarAfastamentosResolvidos(params: {
   substituicoes: SubstituicaoTemporaria[];
   porId: Map<string, Bombeiro>;
   vigencias: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   equipe: string;
   dataPlantao: string;
 }): AfastamentoResolvido[] {
-  const { substituicoes, porId, vigencias, equipe, dataPlantao } = params;
+  const { substituicoes, porId, vigencias, feriasGozo, equipe, dataPlantao } = params;
   const data = parseDataLocalISO(dataPlantao);
   if (Number.isNaN(data.getTime()) || !equipeEstaNoPlantao(equipe, data)) return [];
 
@@ -853,7 +922,7 @@ function montarAfastamentosResolvidos(params: {
   for (const sub of substituicoes) {
     if (sub.tipo !== 'Afastamento' || sub.status !== 'Aprovada') continue;
     if (!estaNoPeriodoISO(dataPlantao, sub.dataInicio, sub.dataFim)) continue;
-    const contexto = contextoAfastamentoNoPlantao({ sub, porId, vigencias, dataPlantao });
+    const contexto = contextoAfastamentoNoPlantao({ sub, porId, vigencias, feriasGozo, dataPlantao });
     if (!contexto || contexto.equipePlantao !== equipe) continue;
     afastamentos.push(contexto);
   }
@@ -865,6 +934,7 @@ export function montarExtrasAfastamentoDoDia(params: {
   bombeiros: Bombeiro[];
   substituicoes: SubstituicaoTemporaria[];
   vigencias: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   equipe: string;
   dataPlantao: string;
 }): ExtraAfastamentoResolvido[] {
@@ -877,10 +947,11 @@ function montarExtrasAfastamentoResolvidos(params: {
   substituicoes: SubstituicaoTemporaria[];
   porId: Map<string, Bombeiro>;
   vigencias: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   equipe: string;
   dataPlantao: string;
 }): ExtraAfastamentoResolvido[] {
-  const { substituicoes, porId, vigencias, equipe, dataPlantao } = params;
+  const { substituicoes, porId, vigencias, feriasGozo, equipe, dataPlantao } = params;
   const data = parseDataLocalISO(dataPlantao);
   if (Number.isNaN(data.getTime()) || !equipeEstaNoPlantao(equipe, data)) return [];
 
@@ -896,6 +967,7 @@ function montarExtrasAfastamentoResolvidos(params: {
         sub,
         porId,
         vigencias,
+        feriasGozo,
         dataPlantao: elo.dataPlantao || dataPlantao,
       });
       const equipePlantao = elo.equipePlantao || elo.funcionarioEquipe || contexto?.equipePlantao || '';

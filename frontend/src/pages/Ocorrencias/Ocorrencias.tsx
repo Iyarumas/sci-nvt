@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AlertTriangle, Plus, Save, Eye, Pencil, Trash2, ChevronDown, ChevronUp, FileText,
   CheckCircle, Download, Printer, X, Ban, Mail, RefreshCw, Signature,
@@ -37,6 +37,7 @@ import type { ReaDados, ReaRegistro, ReaStatus } from '../../types/rea';
 import { ReaModal } from './ReaModal';
 import { ReaCard } from './ReaCard';
 import { formatarDataBR, hojeLocalISO } from '../../utils/datas';
+import { dataDoPlantaoAtual, dataPlantaoDoRegistro } from '../../utils/plantaoRegistros';
 import { montarOpcoesEfetivoOperacional } from '../../utils/efetivoOperacional';
 import { PageTour } from '../../components/ui/PageTour';
 import { resumoAuditoria } from '../../utils/auditoria';
@@ -223,6 +224,27 @@ function completarNomesBombeiros(bombeiros: BonaBombeiro[], opcoes: AtivoItem[])
   });
 }
 
+/**
+ * Data do plantão a que o BONA pertence, para montar o efetivo (trocas, férias, substituições).
+ * Na equipe da noite, o que acontece de madrugada é do plantão que começou na véspera: às 06:00
+ * do dia 4 a Delta ainda está no plantão do dia 3, e a troca lançada é a do dia 3.
+ */
+function dataPlantaoDoBona(equipe: string, data: string, hora: string): string {
+  if (!equipe || !data) return data;
+  if (hora) return dataPlantaoDoRegistro(equipe, data, hora);
+  // BONA novo, ainda sem hora: se a data é hoje, vale o plantão em andamento agora.
+  if (data === hojeLocalISO()) return dataDoPlantaoAtual(equipe);
+  return data;
+}
+
+function dataPlantaoDaOcorrencia(ocorrencia: Pick<Ocorrencia, 'equipe' | 'data' | 'hora' | 'bonaDados'>): string {
+  return dataPlantaoDoBona(
+    ocorrencia.equipe,
+    ocorrencia.data,
+    ocorrencia.hora || ocorrencia.bonaDados?.acionamento || '',
+  );
+}
+
 function opcoesFuncaoBona(funcaoAtual: string): string[] {
   const funcao = normalizarFuncaoBona(funcaoAtual);
   if (!funcao || BONA_FUNCOES.includes(funcao as typeof BONA_FUNCOES[number])) {
@@ -277,7 +299,7 @@ async function prepararBonaParaDocumento(ocorrencia: Ocorrencia): Promise<Ocorre
   if (!ocorrencia.equipe || !ocorrencia.data || dados.bombeiros.length === 0) return ocorrencia;
 
   try {
-    const efetivo = await resolverEfetivoOperacional(ocorrencia.equipe, ocorrencia.data);
+    const efetivo = await resolverEfetivoOperacional(ocorrencia.equipe, dataPlantaoDaOcorrencia(ocorrencia));
     const opcoes = montarOpcoesEfetivoOperacional(efetivo, ocorrencia.equipe);
     const bombeiros = completarNomesBombeiros(dados.bombeiros, opcoes);
     const bonaDados = criarBonaDadosVazios({ ...dados, bombeiros });
@@ -356,15 +378,20 @@ function OcorrenciaForm({
     ? bonaDados.tipoOcorrencia
     : '';
 
+  const dataPlantaoBona = dataPlantaoDoBona(form.equipe, form.data, form.hora || bonaDados.acionamento);
+  // Lista preenchida automaticamente pelo efetivo e ainda não mexida: se o plantão mudar (ex.: hora
+  // de madrugada digitada depois), ela é refeita com o efetivo do plantão certo.
+  const bombeirosAutoRef = useRef<string | null>(null);
+
   useEffect(() => {
     let active = true;
-    if (!form.equipe || !form.data) {
+    if (!form.equipe || !dataPlantaoBona) {
       setOpcoesBombeiros([]);
       return () => { active = false; };
     }
 
     setLoadingEfetivo(true);
-    resolverEfetivoOperacional(form.equipe, form.data)
+    resolverEfetivoOperacional(form.equipe, dataPlantaoBona)
       .then(efetivo => {
         if (!active) return;
         const opcoes = montarOpcoesEfetivoOperacional(efetivo, form.equipe);
@@ -372,7 +399,9 @@ function OcorrenciaForm({
         setForm(f => {
           const dados = bonaDadosFromOcorrencia(f);
           if (camposBloqueados || opcoes.length === 0) return f;
-          if (dados.bombeiros.length > 0) {
+          const listaAutomatica = bombeirosAutoRef.current !== null &&
+            JSON.stringify(dados.bombeiros) === bombeirosAutoRef.current;
+          if (dados.bombeiros.length > 0 && !listaAutomatica) {
             const bombeiros = completarNomesBombeiros(dados.bombeiros, opcoes);
             const mudou = bombeiros.some((bombeiro, index) =>
               bombeiro.nome !== dados.bombeiros[index]?.nome ||
@@ -387,13 +416,13 @@ function OcorrenciaForm({
               }),
             };
           }
+          const bombeiros = opcoesParaBombeiros(opcoes);
+          const novosDados = criarBonaDadosVazios({ ...dados, bombeiros });
+          bombeirosAutoRef.current = JSON.stringify(novosDados.bombeiros);
           return {
             ...f,
             turno: f.turno || turnoAutoPorEquipe(f.equipe as any),
-            bonaDados: criarBonaDadosVazios({
-              ...dados,
-              bombeiros: opcoesParaBombeiros(opcoes),
-            }),
+            bonaDados: novosDados,
           };
         });
       })
@@ -407,7 +436,7 @@ function OcorrenciaForm({
     return () => {
       active = false;
     };
-  }, [form.equipe, form.data, camposBloqueados]);
+  }, [form.equipe, dataPlantaoBona, camposBloqueados]);
 
   function setBonaDados(updates: Partial<BonaDados>) {
     if (camposBloqueados) return;
@@ -1498,7 +1527,7 @@ export function Ocorrencias() {
   /** Chefe de equipe do plantão (BA-CE do efetivo do dia): assina o BONA sempre, mesmo sem ter participado. */
   async function chefeDoPlantaoBona(ocorrencia: Ocorrencia): Promise<string> {
     try {
-      const efetivo = await resolverEfetivoOperacional(ocorrencia.equipe, ocorrencia.data);
+      const efetivo = await resolverEfetivoOperacional(ocorrencia.equipe, dataPlantaoDaOcorrencia(ocorrencia));
       const chefe = efetivo.find(entry => entry.cargoExercido === 'BA-CE');
       return chefe?.bombeiro.nomeCompleto || '';
     } catch {

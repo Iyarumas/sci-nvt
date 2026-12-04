@@ -27,7 +27,7 @@ import type { Bombeiro, Cargo } from '../../types/bombeiro';
 import type { DocumentFill } from '../../types/document';
 import type { FeriasGozo } from '../../types/ferias';
 import type { SubstituicaoTemporaria } from '../../types/substituicaoTemporaria';
-import { campoTrocaServico, montarEfetivoOperacional, montarOpcoesEfetivoOperacional, montarTrocasServicoDoDia } from '../../utils/efetivoOperacional';
+import { campoTrocaServico, coberturaDaPessoaNoPlantao, montarEfetivoOperacional, montarOpcoesEfetivoOperacional, montarTrocasServicoDoDia } from '../../utils/efetivoOperacional';
 import { validarCursoParaFuncao } from '../../utils/validacaoCursos';
 import { RegraNegocioError } from '../../utils/regrasOperacionais';
 
@@ -341,26 +341,27 @@ function contextoAfastamentoNoDia(params: {
   sub: SubstituicaoTemporaria;
   bombeiros: Bombeiro[];
   vigencias?: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   dataPlantao: string;
   elo?: SubstituicaoTemporaria['cadeiaSubstituicao'][number];
 }) {
-  const { sub, bombeiros, vigencias = [], dataPlantao, elo } = params;
+  const { sub, bombeiros, vigencias = [], feriasGozo = [], dataPlantao, elo } = params;
   const afastado = bombeiros.find(b => b.id === sub.funcionarioId);
-  const vigencia = vigencias.find(v =>
-    v.ativa &&
-    v.substitutoId === sub.funcionarioId &&
-    v.substitutoId !== v.funcionarioOriginalId &&
-    dataNoPeriodo(dataPlantao, v.dataInicio, v.dataFim)
-  );
-  const originalVigencia = vigencia ? bombeiros.find(b => b.id === vigencia.funcionarioOriginalId) : undefined;
+  // Quem está cobrindo férias (por vigência ou só pelo cadastro das férias) se afasta da vaga coberta.
+  const cobertura = coberturaDaPessoaNoPlantao({
+    pessoaId: sub.funcionarioId,
+    porId: new Map(bombeiros.map(b => [b.id, b])),
+    vigencias,
+    feriasGozo,
+    dataPlantao,
+  });
   const equipePlantao = elo?.equipePlantao ||
     elo?.funcionarioEquipe ||
-    originalVigencia?.equipe ||
-    vigencia?.equipe ||
+    cobertura?.equipe ||
     afastado?.equipe ||
     '';
   const cargoAfastado = elo?.funcionarioCargo ||
-    vigencia?.cargoExercido ||
+    cobertura?.cargo ||
     afastado?.cargo ||
     sub.funcionarioCargo;
 
@@ -375,10 +376,11 @@ function montarAtestadosAfastamentoDoDia(params: {
   substituicoes: SubstituicaoTemporaria[];
   bombeiros: Bombeiro[];
   vigencias?: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   equipe: string;
   dataPlantao: string;
 }): string[] {
-  const { substituicoes, bombeiros, vigencias, equipe, dataPlantao } = params;
+  const { substituicoes, bombeiros, vigencias, feriasGozo, equipe, dataPlantao } = params;
   const atestados: string[] = [];
   for (const sub of substituicoes) {
     if (sub.tipo !== 'Afastamento' || sub.status !== 'Aprovada') continue;
@@ -386,7 +388,7 @@ function montarAtestadosAfastamentoDoDia(params: {
       elo.tipo === 'extra' && extraNoPlantao(elo, equipe, dataPlantao)
     );
     const dataContexto = eloDia?.dataPlantao || dataPlantao;
-    const contexto = contextoAfastamentoNoDia({ sub, bombeiros, vigencias, dataPlantao: dataContexto, elo: eloDia });
+    const contexto = contextoAfastamentoNoDia({ sub, bombeiros, vigencias, feriasGozo, dataPlantao: dataContexto, elo: eloDia });
     if (contexto.equipePlantao !== equipe) continue;
     if (!afastadoEstaNoPlantao(sub, contexto.equipePlantao, dataPlantao)) continue;
     const nome = contexto.afastado?.nomeCompleto || sub.funcionarioNome;
@@ -399,17 +401,18 @@ function montarExtrasAfastamentoDoDia(params: {
   substituicoes: SubstituicaoTemporaria[];
   bombeiros: Bombeiro[];
   vigencias?: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
   equipe: string;
   dataPlantao: string;
 }): ExtraSlot[] {
-  const { substituicoes, bombeiros, vigencias, equipe, dataPlantao } = params;
+  const { substituicoes, bombeiros, vigencias, feriasGozo, equipe, dataPlantao } = params;
   const extras: ExtraSlot[] = [];
   for (const sub of substituicoes) {
     if (sub.tipo !== 'Afastamento' || sub.status !== 'Aprovada') continue;
     for (const elo of sub.cadeiaSubstituicao || []) {
       if (elo.tipo !== 'extra' || !extraNoPlantao(elo, equipe, dataPlantao)) continue;
       const dataContexto = elo.dataPlantao || dataPlantao;
-      const contexto = contextoAfastamentoNoDia({ sub, bombeiros, vigencias, dataPlantao: dataContexto, elo });
+      const contexto = contextoAfastamentoNoDia({ sub, bombeiros, vigencias, feriasGozo, dataPlantao: dataContexto, elo });
       if (contexto.equipePlantao !== equipe) continue;
       if (!afastadoEstaNoPlantao(sub, contexto.equipePlantao, dataPlantao)) continue;
       const substituto = bombeiros.find(b => b.id === (elo.substitutoId || elo.pessoaId));
@@ -760,6 +763,7 @@ function EscalaDiariaForm({
       substituicoes: substituicoesAprovadas,
       bombeiros: allBombeiros,
       vigencias,
+      feriasGozo,
       equipe: form.equipe,
       dataPlantao: form.dataPlantao,
     });
@@ -767,6 +771,7 @@ function EscalaDiariaForm({
       substituicoes: substituicoesAprovadas,
       bombeiros: allBombeiros,
       vigencias,
+      feriasGozo,
       equipe: form.equipe,
       dataPlantao: form.dataPlantao,
     });
@@ -787,7 +792,7 @@ function EscalaDiariaForm({
         guarnicoes: guarnicoesComExtras,
       };
     });
-  }, [allBombeiros, form.dataPlantao, form.equipe, substituicoesTemporarias, vigencias]);
+  }, [allBombeiros, feriasGozo, form.dataPlantao, form.equipe, substituicoesTemporarias, vigencias]);
 
   useEffect(() => {
     if (escala) {
@@ -944,6 +949,7 @@ function EscalaDiariaForm({
         substituicoes: substituicoesAprovadas,
         bombeiros: all,
         vigencias: vigs,
+        feriasGozo: gozos,
         equipe: form.equipe,
         dataPlantao: form.dataPlantao,
       });
@@ -951,6 +957,7 @@ function EscalaDiariaForm({
         substituicoes: substituicoesAprovadas,
         bombeiros: all,
         vigencias: vigs,
+        feriasGozo: gozos,
         equipe: form.equipe,
         dataPlantao: form.dataPlantao,
       });
@@ -2143,13 +2150,14 @@ export function EscalaDiariaView() {
   }
 
   async function carregar() {
-    const [todas, bombeiros, trocas, substituicoes, vigencias, completas] = await Promise.all([
+    const [todas, bombeiros, trocas, substituicoes, vigencias, completas, feriasGozo] = await Promise.all([
       listarEscalas(),
       listarAtivos().catch(() => []),
       listarTrocasServicoAssinadas().catch(() => []),
       listarSubstituicoesTemporarias().catch(() => []),
       listarVigencias({ ativa: true }).catch(() => []),
       listarCompletas().catch(() => []),
+      listarFeriasGozo().catch(() => []),
     ]);
     const substituicoesAprovadas = substituicoes.filter(s => s.status === 'Aprovada');
     setEscalas(todas.map(escala => {
@@ -2157,6 +2165,7 @@ export function EscalaDiariaView() {
         substituicoes: substituicoesAprovadas,
         bombeiros,
         vigencias,
+        feriasGozo,
         equipe: escala.equipe,
         dataPlantao: escala.dataPlantao,
       });
@@ -2168,6 +2177,7 @@ export function EscalaDiariaView() {
           bombeiros,
           trocaFills: trocas,
           vigencias,
+          feriasGozo,
           escalasCompletas: completas,
           equipe: escala.equipe,
           dataPlantao: escala.dataPlantao,
@@ -2176,6 +2186,7 @@ export function EscalaDiariaView() {
           substituicoes: substituicoesAprovadas,
           bombeiros,
           vigencias,
+          feriasGozo,
           equipe: escala.equipe,
           dataPlantao: escala.dataPlantao,
         }),

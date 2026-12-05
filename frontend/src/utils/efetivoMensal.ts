@@ -14,6 +14,20 @@ export interface EfetivoMensalEntry {
   };
 }
 
+/**
+ * Vaga aberta na equipe de quem cobriu uma substituição temporária (substituição ou afastamento)
+ * em outra equipe. Ela não tira a pessoa da própria equipe: quem cobre 1 plantão de outra equipe
+ * continua na sua escala. A vaga aberta só vale para a corrente de férias.
+ */
+export function vagaAbertaDeSubstituicaoTemporaria(v: VigenciaSubstituicao, vigencias: VigenciaSubstituicao[]): boolean {
+  if (!v.substitutoId || v.substitutoId !== v.funcionarioOriginalId || !v.feriasId) return false;
+  return vigencias.some(w =>
+    w.feriasId === v.feriasId &&
+    w.substitutoId !== w.funcionarioOriginalId &&
+    (w.motivo === 'substituicao' || w.motivo === 'afastamento')
+  );
+}
+
 /** Data usada no formulário; os plantões gerados resolvem seu próprio efetivo. */
 export function dataReferenciaEfetivoMensal(mes: number, ano: number, hoje = hojeLocalISO()): string {
   const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
@@ -48,7 +62,11 @@ export function montarEfetivoMensal(params: {
     equipeDaVaga(v) === equipe
   );
   const vigenciasReais = vigenciasNoDia.filter(v => v.substitutoId && v.substitutoId !== v.funcionarioOriginalId);
-  const vigenciasAuto = vigenciasNoDia.filter(v => v.substitutoId && v.substitutoId === v.funcionarioOriginalId);
+  const vigenciasAuto = vigenciasNoDia.filter(v =>
+    v.substitutoId &&
+    v.substitutoId === v.funcionarioOriginalId &&
+    !vagaAbertaDeSubstituicaoTemporaria(v, vigencias)
+  );
 
   const realPorOriginal = new Map<string, VigenciaSubstituicao>();
   const realPorSubstituto = new Map<string, VigenciaSubstituicao>();

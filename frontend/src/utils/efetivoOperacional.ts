@@ -15,6 +15,7 @@ import {
   periodosSobrepostosISO,
 } from './datas';
 import { equipeEstaNoPlantao } from './equipes';
+import { vagaAbertaDeSubstituicaoTemporaria } from './efetivoMensal';
 
 /** A ausência pode continuar no mês seguinte, mesmo quando não há vigência de cobertura. */
 export function filtrarAfastamentosQuadroEfetivosPorMes(
@@ -548,7 +549,10 @@ export function montarEfetivoOperacional(params: {
       return { ...v, cargoExercido: herdada.cargo, cargoOriginalFuncionario: herdada.cargo };
     });
   const vigenciasReais = vigenciasNoDia.filter(v => v.substitutoId !== v.funcionarioOriginalId);
-  const vigenciasAuto = vigenciasNoDia.filter(v => v.substitutoId === v.funcionarioOriginalId);
+  const vigenciasAuto = vigenciasNoDia.filter(v =>
+    v.substitutoId === v.funcionarioOriginalId &&
+    !vagaAbertaDeSubstituicaoTemporaria(v, vigencias)
+  );
   const realPorOriginal = new Map<string, VigenciaSubstituicao>();
   const realPorSubstituto = new Map<string, VigenciaSubstituicao>();
   for (const v of vigenciasReais) {

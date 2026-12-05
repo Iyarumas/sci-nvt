@@ -17,6 +17,7 @@ const filesToCompile = [
   'src/utils/tempo.ts',
   'src/utils/equipes.ts',
   'src/utils/afastamentos.ts',
+  'src/utils/efetivoMensal.ts',
   'src/utils/efetivoOperacional.ts',
   'src/utils/regrasOperacionais.ts',
   'src/utils/validacaoCursos.ts',
@@ -1754,3 +1755,52 @@ assert.deepEqual(montarExtrasAfastamentoDoDia({ ...contextoExtrasQuadro, bombeir
 assert.equal(montarExtrasAfastamentoDoDia({ ...contextoExtrasQuadro, substituicoes: [afastamentoExtraQuadro, afastamentoExtraQuadro] }).length, 1);
 
 console.log('domain rules ok');
+
+// Substituto de outra equipe numa substituição temporária de 1 dia: continua na própria equipe.
+{
+  const { montarEfetivoMensal } = requireFromTest(path.join(outRoot, 'src/utils/efetivoMensal.js'));
+  const alvesBravo = bombeiro('alves-bravo', 'BA-2', 'Bravo', 'Alves Bravo');
+  const caminadaAlfa = bombeiro('caminada-alfa', 'BA-2', 'Alfa', 'Caminada Alfa');
+  const pessoas = [...bombeiros, alvesBravo, caminadaAlfa];
+  const base = {
+    cargoOriginalSubstituto: 'BA-2', cargoExercido: 'BA-2', cargoOriginalFuncionario: 'BA-2',
+    dataInicio: '2026-07-21', dataFim: '2026-07-21', nivelCascata: 1,
+    feriasId: 'sub-caminada', ativa: true, createdAt: '',
+  };
+  const vigencias = [
+    { ...base, id: 'v-sub', substitutoId: alvesBravo.id, substitutoNome: alvesBravo.nomeCompleto,
+      funcionarioOriginalId: caminadaAlfa.id, funcionarioOriginalNome: caminadaAlfa.nomeCompleto,
+      equipe: 'Alfa', motivo: 'substituicao' },
+    // Vaga que o sistema abre na equipe do substituto por ele ser de outra equipe.
+    { ...base, id: 'v-auto', substitutoId: alvesBravo.id, substitutoNome: alvesBravo.nomeCompleto,
+      funcionarioOriginalId: alvesBravo.id, funcionarioOriginalNome: alvesBravo.nomeCompleto,
+      equipe: 'Bravo', motivo: 'cascata' },
+  ];
+
+  const bravoNoDia = montarEfetivoOperacional({
+    bombeiros: pessoas, feriasGozo: [], vigencias, trocaFills: [], equipe: 'Bravo', dataPlantao: '2026-07-21',
+  });
+  assert.equal(bravoNoDia.some(entry => entry.bombeiro.id === alvesBravo.id), true,
+    'Substituto de 1 dia em outra equipe continua no plantão da própria equipe');
+
+  const alfaNoDia = montarEfetivoOperacional({
+    bombeiros: pessoas, feriasGozo: [], vigencias, trocaFills: [], equipe: 'Alfa', dataPlantao: '2026-07-21',
+  });
+  assert.equal(alfaNoDia.some(entry => entry.bombeiro.id === caminadaAlfa.id), false);
+  assert.equal(alfaNoDia.some(entry => entry.bombeiro.id === alvesBravo.id), true, 'E cobre a outra equipe no dia');
+
+  const bravoMensal = montarEfetivoMensal({
+    bombeiros: pessoas, feriasGozo: [], vigencias, equipe: 'Bravo', mes: 7, ano: 2026, dataReferencia: '2026-07-21',
+  });
+  assert.equal(bravoMensal.some(entry => entry.bombeiro.id === alvesBravo.id), true,
+    'Substituto de 1 dia continua na escala mensal da própria equipe');
+
+  // Corrente de férias continua abrindo a vaga na equipe do substituto.
+  const vigenciasFerias = vigencias.map(v => ({ ...v, motivo: v.id === 'v-sub' ? 'ferias' : v.motivo }));
+  const bravoMensalFerias = montarEfetivoMensal({
+    bombeiros: pessoas, feriasGozo: [], vigencias: vigenciasFerias, equipe: 'Bravo', mes: 7, ano: 2026, dataReferencia: '2026-07-21',
+  });
+  assert.equal(bravoMensalFerias.some(entry => entry.bombeiro.id === alvesBravo.id), false,
+    'Nas férias a vaga do substituto de outra equipe continua aberta');
+}
+console.log('substituicao temporaria de outra equipe ok');

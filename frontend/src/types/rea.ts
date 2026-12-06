@@ -32,6 +32,8 @@ export interface ReaFormField {
   colSpan?: 1 | 2 | 3 | 4;
   options?: string[];
   numeric?: boolean;
+  /** Unidade exibida ao lado do valor (no formulário, card e PDF). O valor salvo continua só o número. */
+  unit?: string;
 }
 
 export interface ReaFormSection {
@@ -96,9 +98,9 @@ export const REA_FORM_SECTIONS: ReaFormSection[] = [
     fields: [
       { key: 'visibilidade', label: '3.1 Visibilidade' },
       { key: 'teto', label: '3.2 Teto' },
-      { key: 'temperatura', label: '3.3 Temperatura', numeric: true },
+      { key: 'temperatura', label: '3.3 Temperatura', numeric: true, unit: '°C' },
       { key: 'direcaoVento', label: '3.4 Direção do Vento' },
-      { key: 'velocidadeVento', label: '3.5 Velocidade do Vento', colSpan: 2, numeric: true },
+      { key: 'velocidadeVento', label: '3.5 Velocidade do Vento', colSpan: 2, numeric: true, unit: 'km/h' },
       { key: 'condicoesGeraisTempo', label: '3.6 Condições Gerais do Tempo', colSpan: 2 },
     ],
   },
@@ -230,4 +232,101 @@ export function criarReaDadosVazios(): ReaDados {
   }
 
   return dados;
+}
+
+/** Unidades dos campos do REA, indexadas pela chave do campo. */
+export const REA_FIELD_UNITS: Record<string, string> = Object.fromEntries(
+  REA_FORM_SECTIONS.flatMap(section => section.fields)
+    .filter(field => field.unit)
+    .map(field => [field.key, field.unit as string]),
+);
+
+/** Junta o valor com a unidade do campo (ex.: "26" -> "26 °C"). Não duplica se a unidade já estiver no texto. */
+export function valorComUnidadeRea(key: string, value: string | undefined): string {
+  const texto = (value || '').trim();
+  const unidade = REA_FIELD_UNITS[key];
+  if (!texto || !unidade || !/^-?\d+([.,]\d+)?$/.test(texto)) return texto;
+  return `${texto} ${unidade}`;
+}
+
+/**
+ * Quantidade máxima de caracteres que cabe em cada quadrado do PDF do REA
+ * (calculada pela largura/linhas de cada campo em reaPdfService, fonte Helvetica).
+ * Se mudar a posição ou o tamanho de um campo no PDF, recalcule o limite aqui.
+ */
+export const REA_LIMITE_CARACTERES: Record<string, number> = {
+  aerodromo: 24,
+  cidade: 31,
+  tipoAeronave: 31,
+  matricula: 26,
+  empresa: 28,
+  propositoOperacao: 24,
+  combustivel: 31,
+  alertaDadoPor: 26,
+  visibilidade: 24,
+  teto: 31,
+  temperatura: 6,
+  direcaoVento: 28,
+  velocidadeVento: 8,
+  condicoesGeraisTempo: 57,
+  totalPessoasBordo: 4,
+  salvasSemAjudaFeridos: 4,
+  salvasSemAjudaIlesos: 4,
+  resgatadasVivasFeridos: 4,
+  resgatadasVivasIlesos: 4,
+  mortosPassageiros: 4,
+  mortosTripulantes: 4,
+  vitimasTerraMortos: 4,
+  vitimasTerraFeridos: 4,
+  obitos24hOcupantes: 4,
+  obitos24hVitimasTerra: 4,
+  mortosVitimasFogo: 4,
+  intervaloAvisoPrevio: 170,
+  intervaloSemAvisoPrevio: 170,
+  tempoPrimeirosCci: 170,
+  tempoDemaisCci: 170,
+  tempoFogoControlado: 170,
+  tempoExtincaoFogo: 170,
+  tempoSaidaUltimoSobrevivente: 170,
+  tempoRemocaoUltimosCadaveres: 170,
+  descricaoEmergencia: 1062,
+  relatoCondensadoIncendio: 743,
+  descricaoCondicoesResgate: 637,
+  condutaOperacoesExtincao: 743,
+  descricaoEvacuacao: 743,
+  numeroVitimasTrasladadas: 4,
+  salaPrimeirosSocorros: 4,
+  hospitais: 4,
+  necroterios: 4,
+  outrosDetalhesImportantes: 743,
+  dificuldadesLocalizarAtingir: 743,
+  avaliacaoEficiencia: 457,
+  aeronaveDestruidaAcidente: 38,
+  aeronaveDestruidaIncendio: 38,
+  aeronaveGravementeDanificadaAcidente: 38,
+  aeronaveGravementeDanificadaIncendio: 38,
+  aeronavePoucosDanosAcidente: 38,
+  aeronavePoucosDanosIncendio: 38,
+  aeronaveIncolumeAcidente: 38,
+  aeronaveIncolumeIncendio: 38,
+  diagramaViasAcesso: 134,
+  diagramaLocalAcidente: 241,
+  informacoesNaoPassadasChefe: 241,
+  gerenteSescinc: 148,
+  coordenadorPrevEmerg: 148,
+};
+
+const REA_LIMITE_RECURSO = { tipo: 8, quant: 4 } as const;
+const REA_LIMITE_AGENTE: Record<string, number> = { quantidade: 6, razao: 6, tempo: 4, ordem: 2, suficiente: 16 };
+
+/** Limite de caracteres do campo no PDF (já descontando a unidade, ex.: " °C"). Undefined = sem limite. */
+export function limiteCaracteresRea(key: string): number | undefined {
+  const recurso = /^(aerodromo|externo)_.+_\d+_(tipo|quant)$/.exec(key);
+  if (recurso) return REA_LIMITE_RECURSO[recurso[2] as 'tipo' | 'quant'];
+  const agente = /^agente_.+_([a-zA-Z]+)$/.exec(key);
+  if (agente && REA_LIMITE_AGENTE[agente[1]]) return REA_LIMITE_AGENTE[agente[1]];
+  const limite = REA_LIMITE_CARACTERES[key];
+  if (!limite) return undefined;
+  const unidade = REA_FIELD_UNITS[key];
+  return unidade ? limite - unidade.length - 1 : limite;
 }

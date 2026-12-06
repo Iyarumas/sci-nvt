@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle, ChevronDown, ChevronUp, Download, Eye, Pencil, Trash2 } from 'lucide-react';
 import type { ReaRegistro } from '../../types/rea';
+import { valorComUnidadeRea } from '../../types/rea';
 import { formatarDataBR } from '../../utils/datas';
 import { resumoAuditoria } from '../../utils/auditoria';
 import type { Bombeiro } from '../../types/bombeiro';
@@ -91,7 +92,7 @@ export function ReaCard({
             {detalhe('Periodo', rea.dados.acidentePeriodo)}
             {detalhe('Visibilidade', rea.dados.visibilidade)}
             {detalhe('Teto', rea.dados.teto)}
-            {detalhe('Vento', [rea.dados.direcaoVento, rea.dados.velocidadeVento].filter(Boolean).join(' / '))}
+            {detalhe('Vento', [rea.dados.direcaoVento, valorComUnidadeRea('velocidadeVento', rea.dados.velocidadeVento)].filter(Boolean).join(' / '))}
           </div>
 
           {rea.dados.descricaoEmergencia && (

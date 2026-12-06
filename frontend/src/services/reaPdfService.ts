@@ -4,6 +4,7 @@ import {
   REA_AGENTES_EXTINTORES,
   REA_RECURSO_LINHAS,
   recursoReaKey,
+  valorComUnidadeRea,
 } from '../types/rea';
 import type { ReaRegistro } from '../types/rea';
 import { nomeDocumentoOcorrencia } from '../utils/documentFileNames';
@@ -114,6 +115,8 @@ function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: numbe
 }
 
 function resolveMaxLines(field: TextFieldPosition, lineHeight: number): number {
+  // Campo sem maxLines/height é de uma linha só: não deixa o texto descer e invadir o quadro de baixo.
+  if (!field.maxLines && !field.height) return 1;
   const maxByHeight = field.height ? Math.max(1, Math.floor(field.height / lineHeight)) : Number.MAX_SAFE_INTEGER;
   return Math.min(field.maxLines || maxByHeight || 1, maxByHeight);
 }
@@ -124,10 +127,19 @@ function drawTextField(page: PDFPage, font: PDFFont, field: TextFieldPosition, r
   if (field.date) value = formatDate(value);
 
   const { height } = page.getSize();
-  const fontSize = field.fontSize || 7;
+  let fontSize = field.fontSize || 7;
   const lineHeight = field.lineHeight || fontSize + 2;
   const maxLines = resolveMaxLines(field, lineHeight);
-  const lines = wrapText(value, font, fontSize, field.width).slice(0, maxLines);
+  let lines: string[];
+  if (maxLines === 1) {
+    // Campo de uma linha: diminui a letra para caber inteiro, em vez de cortar a última palavra.
+    const linha = sanitizeText(value).replace(/\s+/g, ' ').trim();
+    const largura = font.widthOfTextAtSize(linha, fontSize);
+    if (largura > field.width) fontSize = Math.max(4, fontSize * (field.width / largura));
+    lines = [linha];
+  } else {
+    lines = wrapText(value, font, fontSize, field.width).slice(0, maxLines);
+  }
 
   lines.forEach((line, index) => {
     const textWidth = font.widthOfTextAtSize(line, fontSize);
@@ -206,10 +218,10 @@ const TEXT_FIELDS: TextFieldPosition[] = [
   { key: 'tempoDemaisCci', page: 1, x: 300, top: 606, width: 238, fontSize: 6.3, lineHeight: 7.2, maxLines: 3, height: 34 },
   { key: 'tempoFogoControlado', page: 1, x: 46, top: 682, width: 238, fontSize: 6.3, lineHeight: 7.2, maxLines: 3, height: 34 },
   { key: 'tempoExtincaoFogo', page: 1, x: 300, top: 682, width: 238, fontSize: 6.3, lineHeight: 7.2, maxLines: 3, height: 34 },
-  { key: 'tempoSaidaUltimoSobrevivente', page: 1, x: 46, top: 758, width: 238, fontSize: 6.3, lineHeight: 7.2, maxLines: 3, height: 34 },
+  { key: 'tempoSaidaUltimoSobrevivente', page: 1, x: 46, top: 758, width: 230, fontSize: 6.3, lineHeight: 7.2, maxLines: 3, height: 34 },
   { key: 'tempoRemocaoUltimosCadaveres', page: 1, x: 300, top: 758, width: 238, fontSize: 6.3, lineHeight: 7.2, maxLines: 3, height: 34 },
   { key: 'descricaoEmergencia', page: 2, x: 46, top: 518, width: 492, maxLines: 10, height: 92 },
-  { key: 'relatoCondensadoIncendio', page: 2, x: 46, top: 631, width: 492, maxLines: 7, height: 66 },
+  { key: 'relatoCondensadoIncendio', page: 2, x: 46, top: 634, width: 492, maxLines: 7, height: 66 },
   { key: 'descricaoCondicoesResgate', page: 2, x: 46, top: 738, width: 492, maxLines: 6, height: 58 },
   { key: 'condutaOperacoesExtincao', page: 3, x: 46, top: 128, width: 492, maxLines: 7, height: 78 },
   { key: 'descricaoEvacuacao', page: 3, x: 46, top: 236, width: 492, maxLines: 7, height: 78 },
@@ -217,9 +229,9 @@ const TEXT_FIELDS: TextFieldPosition[] = [
   { key: 'salaPrimeirosSocorros', page: 3, x: 205, top: 346, width: 325 },
   { key: 'hospitais', page: 3, x: 126, top: 365, width: 405 },
   { key: 'necroterios', page: 3, x: 136, top: 382, width: 395 },
-  { key: 'outrosDetalhesImportantes', page: 3, x: 46, top: 444, width: 492, maxLines: 8, height: 76 },
-  { key: 'dificuldadesLocalizarAtingir', page: 3, x: 46, top: 536, width: 492, maxLines: 8, height: 76 },
-  { key: 'avaliacaoEficiencia', page: 3, x: 46, top: 632, width: 492, fontSize: 6.5, lineHeight: 7.4, maxLines: 4, height: 42 },
+  { key: 'outrosDetalhesImportantes', page: 3, x: 46, top: 444, width: 492, maxLines: 7, height: 68 },
+  { key: 'dificuldadesLocalizarAtingir', page: 3, x: 46, top: 536, width: 492, maxLines: 7, height: 68 },
+  { key: 'avaliacaoEficiencia', page: 3, x: 46, top: 636, width: 492, fontSize: 6.5, lineHeight: 7.4, maxLines: 4, height: 42 },
   { key: 'aeronaveDestruidaAcidente', page: 3, x: 211, top: 732, width: 160 },
   { key: 'aeronaveDestruidaIncendio', page: 3, x: 384, top: 732, width: 160 },
   { key: 'aeronaveGravementeDanificadaAcidente', page: 3, x: 211, top: 750, width: 160 },
@@ -266,7 +278,7 @@ function resourceFields(): TextFieldPosition[] {
     { indice: 2, campo: 'tipo' as const, x: 351, width: 27 },
     { indice: 2, campo: 'quant' as const, x: 383, width: 28 },
     { indice: 3, campo: 'tipo' as const, x: 419, width: 27 },
-    { indice: 3, campo: 'quant' as const, x: 453, width: 28 },
+    { indice: 3, campo: 'quant' as const, x: 456, width: 25 },
     { indice: 4, campo: 'tipo' as const, x: 489, width: 27 },
     { indice: 4, campo: 'quant' as const, x: 522, width: 28 },
   ];
@@ -343,7 +355,7 @@ export async function gerarReaPdf(rea: ReaRegistro): Promise<Blob> {
   for (const field of [...TEXT_FIELDS, ...resourceFields(), ...extinguisherFields()]) {
     const page = pages[field.page - 1];
     if (!page) continue;
-    drawTextField(page, font, field, dados[field.key]);
+    drawTextField(page, font, field, valorComUnidadeRea(field.key, dados[field.key]));
   }
 
   for (const field of CHECK_FIELDS) {

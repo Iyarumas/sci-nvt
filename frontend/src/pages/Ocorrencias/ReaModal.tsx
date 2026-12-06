@@ -3,6 +3,7 @@ import { FileText, Save, X } from 'lucide-react';
 import {
   agenteExtintorReaKey,
   criarReaDadosVazios,
+  limiteCaracteresRea,
   REA_AGENTES_EXTINTORES,
   REA_EXTINTOR_CAMPOS,
   REA_FORM_SECTIONS,
@@ -65,6 +66,24 @@ function normalizeDadosForSave(dados: ReaDados): ReaDados {
   return normalized;
 }
 
+function ContadorCaracteres({ value, limite }: { value: string; limite?: number }) {
+  if (!limite) return null;
+  const usados = value.length;
+  if (usados > limite) {
+    return (
+      <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
+        {usados}/{limite} caracteres. O texto passou do espaço do PDF e o excesso será cortado. Reduza {usados - limite} caractere(s).
+      </p>
+    );
+  }
+  const perto = usados >= limite * 0.9;
+  return (
+    <p className={`mt-1 text-right text-xs ${perto ? 'font-semibold text-amber-600 dark:text-amber-400' : 'text-graphite-400 dark:text-graphite-500'}`}>
+      {usados}/{limite} caracteres{perto ? (usados === limite ? ' (limite do PDF atingido)' : ' (quase no limite do PDF)') : ''}
+    </p>
+  );
+}
+
 function ReaField({
   field,
   value,
@@ -74,6 +93,8 @@ function ReaField({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const limite = limiteCaracteresRea(field.key);
+
   if (field.type === 'textarea') {
     return (
       <div className={spanClass(field)}>
@@ -84,7 +105,9 @@ function ReaField({
           rows={field.rows || 3}
           className={`${inputCls} resize-y`}
           inputMode={field.numeric ? 'numeric' : undefined}
+          maxLength={limite}
         />
+        <ContadorCaracteres value={value} limite={limite} />
       </div>
     );
   }
@@ -128,14 +151,23 @@ function ReaField({
   return (
     <div className={spanClass(field)}>
       <label className={labelCls}>{field.label}</label>
-      <input
-        type={field.numeric ? 'text' : field.type || 'text'}
-        value={value}
-        onChange={e => onChange(field.numeric ? onlyDigits(e.target.value) : e.target.value)}
-        className={inputCls}
-        inputMode={field.numeric ? 'numeric' : undefined}
-        pattern={field.numeric ? '[0-9]*' : undefined}
-      />
+      <div className="relative">
+        <input
+          type={field.numeric ? 'text' : field.type || 'text'}
+          value={value}
+          onChange={e => onChange(field.numeric ? onlyDigits(e.target.value) : e.target.value)}
+          className={field.unit ? `${inputCls} pr-14` : inputCls}
+          inputMode={field.numeric ? 'numeric' : undefined}
+          pattern={field.numeric ? '[0-9]*' : undefined}
+          maxLength={field.type === 'date' || field.type === 'time' ? undefined : limite}
+        />
+        {field.unit && (
+          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-medium text-graphite-500 dark:text-graphite-400">
+            {field.unit}
+          </span>
+        )}
+      </div>
+      {field.type !== 'date' && field.type !== 'time' && <ContadorCaracteres value={value} limite={limite} />}
     </div>
   );
 }
@@ -180,12 +212,14 @@ function ResourceTable({
                   const quantKey = recursoReaKey(prefix, linha.key, i, 'quant');
                   return [
                     <td key={tipoKey} className="border border-graphite-200 p-1 dark:border-border-dark">
-                      <input value={dados[tipoKey] || ''} onChange={e => setValue(tipoKey, e.target.value)} className={`${inputCls} px-2 py-1.5 text-xs`} />
+                      <input value={dados[tipoKey] || ''} onChange={e => setValue(tipoKey, e.target.value)} maxLength={limiteCaracteresRea(tipoKey)} title={`Máximo ${limiteCaracteresRea(tipoKey)} caracteres (espaço do PDF)`} className={`${inputCls} px-2 py-1.5 text-xs`} />
                     </td>,
                     <td key={quantKey} className="border border-graphite-200 p-1 dark:border-border-dark">
                       <input
                         value={dados[quantKey] || ''}
                         onChange={e => setValue(quantKey, onlyDigits(e.target.value))}
+                        maxLength={limiteCaracteresRea(quantKey)}
+                        title={`Máximo ${limiteCaracteresRea(quantKey)} dígitos (espaço do PDF)`}
                         className={`${inputCls} px-2 py-1.5 text-xs`}
                         inputMode="numeric"
                         pattern="[0-9]*"
@@ -234,6 +268,8 @@ function ExtinguisherTable({
                       <input
                         value={dados[key] || ''}
                         onChange={e => setValue(key, numeric ? onlyDigits(e.target.value) : e.target.value)}
+                        maxLength={limiteCaracteresRea(key)}
+                        title={`Máximo ${limiteCaracteresRea(key)} caracteres (espaço do PDF)`}
                         className={`${inputCls} px-2 py-1.5 text-xs`}
                         inputMode={numeric ? 'numeric' : undefined}
                         pattern={numeric ? '[0-9]*' : undefined}

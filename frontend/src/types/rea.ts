@@ -283,14 +283,14 @@ export const REA_LIMITE_CARACTERES: Record<string, number> = {
   obitos24hOcupantes: 4,
   obitos24hVitimasTerra: 4,
   mortosVitimasFogo: 4,
-  intervaloAvisoPrevio: 170,
-  intervaloSemAvisoPrevio: 170,
-  tempoPrimeirosCci: 170,
-  tempoDemaisCci: 170,
-  tempoFogoControlado: 170,
-  tempoExtincaoFogo: 170,
-  tempoSaidaUltimoSobrevivente: 170,
-  tempoRemocaoUltimosCadaveres: 170,
+  intervaloAvisoPrevio: 226,
+  intervaloSemAvisoPrevio: 226,
+  tempoPrimeirosCci: 283,
+  tempoDemaisCci: 283,
+  tempoFogoControlado: 340,
+  tempoExtincaoFogo: 340,
+  tempoSaidaUltimoSobrevivente: 329,
+  tempoRemocaoUltimosCadaveres: 340,
   descricaoEmergencia: 1062,
   relatoCondensadoIncendio: 743,
   descricaoCondicoesResgate: 637,
@@ -336,4 +336,12 @@ export function limiteCaracteresRea(key: string): number | undefined {
 /** Chave onde fica salva a imagem N de um campo (ex.: diagramaViasAcessoImagem1), como data URL JPEG. */
 export function chaveImagemRea(key: string, indice: number): string {
   return `${key}Imagem${indice}`;
+}
+
+/** Campos que exigem pelo menos 1 imagem para finalizar o REA e estão sem nenhuma. Retorna os rótulos. */
+export function camposSemImagemRea(dados: ReaDados): string[] {
+  return REA_FORM_SECTIONS.flatMap(section => section.fields)
+    .filter(field => field.imagens)
+    .filter(field => !Array.from({ length: field.imagens || 0 }, (_, i) => dados[chaveImagemRea(field.key, i + 1)]).some(Boolean))
+    .map(field => field.label);
 }

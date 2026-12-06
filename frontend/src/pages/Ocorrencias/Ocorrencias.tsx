@@ -33,6 +33,7 @@ import { resolverEfetivoOperacional } from '../../services/efetivoOperacionalSer
 import { downloadPdf } from '../../services/pdfService';
 import { BONA_FUNCOES, BONA_TIPOS_OCORRENCIA, CATEGORIAS_OCORRENCIA, EQUIPES, TIPO_DOCUMENTO, criarBonaDadosVazios, normalizarFuncaoBona } from '../../types/ocorrencia';
 import type { BonaBombeiro, BonaDados, Ocorrencia, TipoDocumento } from '../../types/ocorrencia';
+import { camposSemImagemRea } from '../../types/rea';
 import type { ReaDados, ReaRegistro, ReaStatus } from '../../types/rea';
 import { ReaModal } from './ReaModal';
 import { ReaCard } from './ReaCard';
@@ -1423,6 +1424,11 @@ export function Ocorrencias() {
       return;
     }
     if (registro.status === 'Fechada') return;
+    const semImagem = camposSemImagemRea(registro.dados || {});
+    if (semImagem.length) {
+      alert(`Para finalizar o REA, edite e adicione pelo menos 1 imagem em: ${semImagem.join(' e ')}.`);
+      return;
+    }
 
     setApprovingBonaId(registro.id);
     try {

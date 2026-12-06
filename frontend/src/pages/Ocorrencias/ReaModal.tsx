@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { FileText, ImagePlus, Save, X } from 'lucide-react';
 import {
   agenteExtintorReaKey,
+  camposSemImagemRea,
   chaveImagemRea,
   criarReaDadosVazios,
   limiteCaracteresRea,
@@ -135,7 +136,7 @@ function ImagensCampo({
   return (
     <div className="mt-3">
       <p className="mb-1.5 text-xs text-graphite-500 dark:text-graphite-400">
-        Imagens (até {total}). No PDF elas aparecem abaixo do texto, lado a lado.
+        <span className="font-semibold text-graphite-700 dark:text-graphite-200">Imagens: pelo menos 1 é obrigatória para finalizar o REA</span> (até {total}). No PDF aparecem abaixo do texto.
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {Array.from({ length: total }, (_, i) => {
@@ -197,7 +198,7 @@ function ReaField({
   if (field.type === 'textarea') {
     return (
       <div className={spanClass(field)}>
-        <label className={labelCls}>{field.label}</label>
+        <label className={labelCls}>{field.label}{field.imagens ? ' (texto opcional)' : ''}</label>
         <textarea
           value={value}
           onChange={e => onChange(field.numeric ? onlyDigits(e.target.value) : e.target.value)}
@@ -389,6 +390,7 @@ function ExtinguisherTable({
 export function ReaModal({ registro, numero, saving = false, onSave, onSelectBona, onCancel }: ReaModalProps) {
   const [dados, setDados] = useState<ReaDados>(() => buildInitialDados(registro));
   const [status, setStatus] = useState<ReaStatus>(registro?.status || 'Aberta');
+  const [erroValidacao, setErroValidacao] = useState('');
 
   useEffect(() => {
     setDados(buildInitialDados(registro));
@@ -491,11 +493,22 @@ export function ReaModal({ registro, numero, saving = false, onSave, onSelectBon
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-graphite-200 px-6 py-4 dark:border-border-dark">
+          {erroValidacao && (
+            <p className="mr-auto text-sm font-semibold text-red-600 dark:text-red-400">{erroValidacao}</p>
+          )}
           <button onClick={onCancel} className="rounded-xl border border-graphite-300 bg-white px-4 py-2.5 text-sm font-medium text-graphite-700 dark:border-border-dark dark:bg-surface-card dark:text-graphite-200">
             Cancelar
           </button>
           <button
-            onClick={() => onSave({ status, dados: normalizeDadosForSave(dados) })}
+            onClick={() => {
+              const semImagem = status === 'Fechada' ? camposSemImagemRea(dados) : [];
+              if (semImagem.length) {
+                setErroValidacao(`Para finalizar o REA, adicione pelo menos 1 imagem em: ${semImagem.join(' e ')}.`);
+                return;
+              }
+              setErroValidacao('');
+              onSave({ status, dados: normalizeDadosForSave(dados) });
+            }}
             disabled={saving}
             className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-aviation-600 to-aviation-700 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-aviation-500/20 transition-all hover:from-aviation-500 hover:to-aviation-600 disabled:cursor-not-allowed disabled:opacity-50"
           >

@@ -24,6 +24,8 @@ interface ReaModalProps {
   onSave: (data: { status: ReaStatus; dados: ReaDados }) => void;
   onSelectBona?: () => void;
   onCancel: () => void;
+  /** Busca o BA-CE do plantão da data/hora do acidente para preencher o chefe de equipe. */
+  buscarChefeEquipe?: (data: string, hora: string) => Promise<string>;
 }
 
 const inputCls = 'w-full rounded-xl border border-graphite-300 bg-white px-3 py-2.5 text-sm text-graphite-900 transition-all hover:border-graphite-400 focus:border-aviation-500 focus:ring-2 focus:ring-aviation-500/10 dark:border-border-dark dark:bg-surface-card dark:text-graphite-100 dark:hover:border-graphite-500 dark:focus:border-aviation-400/50 dark:focus:bg-surface-elevated dark:focus:ring-aviation-400/10 dark:scheme-dark';
@@ -387,7 +389,7 @@ function ExtinguisherTable({
   );
 }
 
-export function ReaModal({ registro, numero, saving = false, onSave, onSelectBona, onCancel }: ReaModalProps) {
+export function ReaModal({ registro, numero, saving = false, onSave, onSelectBona, onCancel, buscarChefeEquipe }: ReaModalProps) {
   const [dados, setDados] = useState<ReaDados>(() => buildInitialDados(registro));
   const [status, setStatus] = useState<ReaStatus>(registro?.status || 'Aberta');
   const [erroValidacao, setErroValidacao] = useState('');
@@ -400,6 +402,22 @@ export function ReaModal({ registro, numero, saving = false, onSave, onSelectBon
   function setValue(key: string, value: string) {
     setDados(current => ({ ...current, [key]: value }));
   }
+
+  // Preenche o chefe de equipe (BA-CE do plantão) quando o campo está vazio; o usuário pode corrigir.
+  const dataAcidente = dados.dataAcidente || '';
+  const horaAcidente = dados.horaLocalAcidente || '';
+  const chefeVazio = !(dados.chefeEquipe || '').trim();
+  useEffect(() => {
+    if (!buscarChefeEquipe || !dataAcidente || !chefeVazio) return;
+    let ativo = true;
+    buscarChefeEquipe(dataAcidente, horaAcidente)
+      .then(nome => {
+        if (!ativo || !nome) return;
+        setDados(current => ((current.chefeEquipe || '').trim() ? current : { ...current, chefeEquipe: nome }));
+      })
+      .catch(() => undefined);
+    return () => { ativo = false; };
+  }, [buscarChefeEquipe, dataAcidente, horaAcidente, chefeVazio]);
 
   const baseSections = REA_FORM_SECTIONS.slice(0, 5);
   const finalSections = REA_FORM_SECTIONS.slice(5);

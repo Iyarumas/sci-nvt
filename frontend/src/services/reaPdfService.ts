@@ -408,6 +408,18 @@ async function desenharSecaoDiagrama(pdfDoc: PDFDocument, page: PDFPage, font: P
   }
 }
 
+/** Nome completo do chefe de equipe no canto superior esquerdo do 14.1, para ele assinar ("NOME - BACE"). */
+function drawChefeEquipe(page: PDFPage, font: PDFFont, nome: string | undefined) {
+  const texto = sanitizeText((nome || '').trim().replace(/\s+/g, ' '));
+  if (!texto) return;
+  const linha = `${texto} - BACE`;
+  const larguraMax = 480;
+  let size = 8.5;
+  const largura = font.widthOfTextAtSize(linha, size);
+  if (largura > larguraMax) size = Math.max(5, size * (larguraMax / largura));
+  page.drawText(linha, { x: 49, y: page.getHeight() - (276 + P4_DESLOCAMENTO) - size, size, font, color: TEXT_COLOR });
+}
+
 function drawFooter(page: PDFPage, font: PDFFont, rea: ReaRegistro) {
   const { day, month, year } = footerDateParts();
   drawTextField(page, font, { key: 'cidade', page: 4, x: 130, top: 316 + P4_DESLOCAMENTO, width: 155, fontSize: 7 }, rea.dados.cidade || rea.cidade);
@@ -443,7 +455,10 @@ export async function gerarReaPdf(rea: ReaRegistro): Promise<Blob> {
   }
 
   const footerPage = pages[3];
-  if (footerPage) drawFooter(footerPage, font, rea);
+  if (footerPage) {
+    drawFooter(footerPage, font, rea);
+    drawChefeEquipe(footerPage, await pdfDoc.embedFont(StandardFonts.HelveticaBold), dados.chefeEquipe);
+  }
 
   const bytes = await pdfDoc.save();
   return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });

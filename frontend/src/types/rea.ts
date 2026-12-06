@@ -197,6 +197,7 @@ export const REA_FORM_SECTIONS: ReaFormSection[] = [
   {
     title: '14. Responsável pelo Relatório',
     fields: [
+      { key: 'chefeEquipe', label: 'Chefe de Equipe (nome para assinar no 14.1)', colSpan: 4 },
       { key: 'gerenteSescinc', label: 'Gerente do SESCINC', colSpan: 2 },
       { key: 'coordenadorPrevEmerg', label: 'Coord. de Prev. e Emerg.', colSpan: 2 },
     ],
@@ -314,6 +315,7 @@ export const REA_LIMITE_CARACTERES: Record<string, number> = {
   diagramaViasAcesso: 360,
   diagramaLocalAcidente: 360,
   informacoesNaoPassadasChefe: 241,
+  chefeEquipe: 70,
   gerenteSescinc: 148,
   coordenadorPrevEmerg: 148,
 };

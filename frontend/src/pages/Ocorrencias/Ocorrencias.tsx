@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   AlertTriangle, Plus, Save, Eye, Pencil, Trash2, ChevronDown, ChevronUp, FileText,
   CheckCircle, Download, Printer, X, Ban, Mail, RefreshCw, Signature,
@@ -1530,6 +1530,18 @@ export function Ocorrencias() {
     }
   }
 
+  /** BA-CE do plantão em que o acidente do REA aconteceu (equipe do REA ou a equipe efetiva, para REA novo). */
+  const equipeReaAtual = editandoRea?.equipe || equipeEfetiva || '';
+  const buscarChefeDoPlantaoRea = useCallback(async (data: string, hora: string): Promise<string> => {
+    if (!equipeReaAtual || !data) return '';
+    try {
+      const efetivo = await resolverEfetivoOperacional(equipeReaAtual, dataPlantaoDoBona(equipeReaAtual, data, hora));
+      return efetivo.find(entry => entry.cargoExercido === 'BA-CE')?.bombeiro.nomeCompleto || '';
+    } catch {
+      return '';
+    }
+  }, [equipeReaAtual]);
+
   /** Chefe de equipe do plantão (BA-CE do efetivo do dia): assina o BONA sempre, mesmo sem ter participado. */
   async function chefeDoPlantaoBona(ocorrencia: Ocorrencia): Promise<string> {
     try {
@@ -1817,6 +1829,7 @@ export function Ocorrencias() {
           onSave={handleSaveRea}
           onSelectBona={() => { setShowReaModal(false); setEditandoRea(null); openBonaForm(); }}
           onCancel={() => { setShowReaModal(false); setEditandoRea(null); }}
+          buscarChefeEquipe={buscarChefeDoPlantaoRea}
         />
       )}
 

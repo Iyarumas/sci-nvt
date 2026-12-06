@@ -3,6 +3,7 @@ import {
   agenteExtintorReaKey,
   REA_AGENTES_EXTINTORES,
   REA_RECURSO_LINHAS,
+  chaveImagemRea,
   recursoReaKey,
   valorComUnidadeRea,
 } from '../types/rea';
@@ -182,6 +183,24 @@ function footerDateParts() {
   return { day, month, year };
 }
 
+/*
+ * Página 4: a seção 12 (Diagrama) ganha quase a página toda para caber texto + imagens.
+ * As seções 13 e 14 do modelo são recortadas e redesenhadas no pé da página (mesmo visual do modelo).
+ * Medidas em pontos a partir do topo da página (A4 = 841.92).
+ */
+const P4_SECOES_13_14 = { topo: 184, base: 406 };
+const P4_BASE_UTIL = 805; // acima do rodapé "MMS.BR.BA.FOR.001.Rev.00"
+const P4_DESLOCAMENTO = P4_BASE_UTIL - P4_SECOES_13_14.base; // 399
+const P4_MARGEM = { esquerda: 38, direita: 558 };
+const BORDA_AZUL = rgb(0, 0, 1);
+const DIAGRAMA_BLOCOS = [
+  // rotulo: faixa bege do modelo (12.1 / 12.2) recortada do template; destino: onde o quadro fica agora.
+  { key: 'diagramaViasAcesso', rotulo: { topo: 96.5, base: 114.5 }, topo: 97, base: 336 },
+  { key: 'diagramaLocalAcidente', rotulo: { topo: 129.5, base: 144.5 }, topo: 339.5, base: P4_BASE_UTIL - (P4_SECOES_13_14.base - P4_SECOES_13_14.topo) - 4.5 },
+];
+const DIAGRAMA_TEXTO = { fontSize: 7, lineHeight: 9, maxLines: 3 };
+const DIAGRAMA_IMAGENS = 2;
+
 const TEXT_FIELDS: TextFieldPosition[] = [
   { key: 'aerodromo', page: 1, x: 46, top: 112, width: 100 },
   { key: 'cidade', page: 1, x: 158, top: 112, width: 132 },
@@ -240,11 +259,10 @@ const TEXT_FIELDS: TextFieldPosition[] = [
   { key: 'aeronavePoucosDanosIncendio', page: 3, x: 384, top: 767, width: 160 },
   { key: 'aeronaveIncolumeAcidente', page: 3, x: 211, top: 783, width: 160 },
   { key: 'aeronaveIncolumeIncendio', page: 3, x: 384, top: 783, width: 160 },
-  { key: 'diagramaViasAcesso', page: 4, x: 46, top: 112, width: 492, fontSize: 6.2, lineHeight: 7, maxLines: 1, height: 10 },
-  { key: 'diagramaLocalAcidente', page: 4, x: 46, top: 147, width: 492, fontSize: 6.2, lineHeight: 7, maxLines: 2, height: 17 },
-  { key: 'informacoesNaoPassadasChefe', page: 4, x: 46, top: 218, width: 492, fontSize: 6.2, lineHeight: 7, maxLines: 2, height: 16 },
-  { key: 'gerenteSescinc', page: 4, x: 46, top: 373, width: 230, maxLines: 3, height: 28 },
-  { key: 'coordenadorPrevEmerg', page: 4, x: 301, top: 373, width: 230, maxLines: 3, height: 28 },
+  // 12.1 e 12.2 são desenhados em desenharSecaoDiagrama (texto + imagens). As seções 13 e 14 desceram P4_DESLOCAMENTO.
+  { key: 'informacoesNaoPassadasChefe', page: 4, x: 46, top: 218 + P4_DESLOCAMENTO, width: 492, fontSize: 6.2, lineHeight: 7, maxLines: 2, height: 16 },
+  { key: 'gerenteSescinc', page: 4, x: 46, top: 373 + P4_DESLOCAMENTO, width: 230, maxLines: 3, height: 28 },
+  { key: 'coordenadorPrevEmerg', page: 4, x: 301, top: 373 + P4_DESLOCAMENTO, width: 230, maxLines: 3, height: 28 },
 ];
 
 const CHECK_FIELDS: CheckPosition[] = [
@@ -331,12 +349,71 @@ function extinguisherFields(): TextFieldPosition[] {
   return fields;
 }
 
+function dataUrlParaBytes(dataUrl: string): { tipo: 'png' | 'jpg'; bytes: Uint8Array } | null {
+  const match = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(dataUrl.trim());
+  if (!match) return null;
+  const binario = atob(match[2]);
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
+  return { tipo: match[1].toLowerCase() === 'png' ? 'png' : 'jpg', bytes };
+}
+
+async function desenharSecaoDiagrama(pdfDoc: PDFDocument, page: PDFPage, font: PDFFont, templateBytes: ArrayBuffer, dados: ReaRegistro['dados']) {
+  const H = page.getHeight();
+  const modelo = (await PDFDocument.load(templateBytes)).getPage(3);
+  const recorte = (topo: number, base: number) => ({ left: P4_MARGEM.esquerda, right: P4_MARGEM.direita, top: H - topo, bottom: H - base });
+  const largura = P4_MARGEM.direita - P4_MARGEM.esquerda;
+
+  const secoes13e14 = await pdfDoc.embedPage(modelo, recorte(P4_SECOES_13_14.topo, P4_SECOES_13_14.base));
+  const rotulos = await Promise.all(DIAGRAMA_BLOCOS.map(b => pdfDoc.embedPage(modelo, recorte(b.rotulo.topo, b.rotulo.base))));
+
+  // Limpa os quadros pequenos do 12.1/12.2 e as seções 13/14 da posição original.
+  page.drawRectangle({ x: P4_MARGEM.esquerda, y: H - P4_SECOES_13_14.base, width: largura, height: P4_SECOES_13_14.base - 95.5, color: rgb(1, 1, 1) });
+  page.drawPage(secoes13e14, { x: P4_MARGEM.esquerda, y: H - P4_BASE_UTIL, width: largura, height: P4_SECOES_13_14.base - P4_SECOES_13_14.topo });
+
+  for (const [indice, bloco] of DIAGRAMA_BLOCOS.entries()) {
+    const alturaRotulo = bloco.rotulo.base - bloco.rotulo.topo;
+    page.drawRectangle({ x: 41.5, y: H - bloco.base, width: 512, height: bloco.base - bloco.topo, borderColor: BORDA_AZUL, borderWidth: 0.5 });
+    page.drawPage(rotulos[indice], { x: P4_MARGEM.esquerda, y: H - (bloco.topo - 0.5 + alturaRotulo), width: largura, height: alturaRotulo });
+
+    const topoConteudo = bloco.topo - 0.5 + alturaRotulo + 4;
+    const texto = (dados[bloco.key] || '').trim();
+    const linhas = texto ? wrapText(texto, font, DIAGRAMA_TEXTO.fontSize, 500).slice(0, DIAGRAMA_TEXTO.maxLines) : [];
+    linhas.forEach((linha, i) => {
+      page.drawText(linha, { x: 46, y: H - topoConteudo - DIAGRAMA_TEXTO.fontSize - (i * DIAGRAMA_TEXTO.lineHeight), size: DIAGRAMA_TEXTO.fontSize, font, color: TEXT_COLOR });
+    });
+
+    const imagens = Array.from({ length: DIAGRAMA_IMAGENS }, (_, i) => dados[chaveImagemRea(bloco.key, i + 1)] || '')
+      .map(dataUrlParaBytes)
+      .filter((img): img is NonNullable<typeof img> => !!img);
+    if (imagens.length === 0) continue;
+
+    const area = { x: 46, topo: topoConteudo + (linhas.length * DIAGRAMA_TEXTO.lineHeight) + (linhas.length ? 4 : 0), largura: 502, base: bloco.base - 5 };
+    const espaco = 8;
+    const larguraCelula = (area.largura - (espaco * (imagens.length - 1))) / imagens.length;
+    const alturaCelula = area.base - area.topo;
+    for (const [i, img] of imagens.entries()) {
+      try {
+        const embutida = img.tipo === 'png' ? await pdfDoc.embedPng(img.bytes) : await pdfDoc.embedJpg(img.bytes);
+        const escala = Math.min(larguraCelula / embutida.width, alturaCelula / embutida.height);
+        const w = embutida.width * escala;
+        const h = embutida.height * escala;
+        const x = area.x + (i * (larguraCelula + espaco)) + ((larguraCelula - w) / 2);
+        const y = H - area.topo - ((alturaCelula - h) / 2) - h;
+        page.drawImage(embutida, { x, y, width: w, height: h });
+      } catch {
+        // Imagem corrompida: segue sem ela para não impedir a geração do REA.
+      }
+    }
+  }
+}
+
 function drawFooter(page: PDFPage, font: PDFFont, rea: ReaRegistro) {
   const { day, month, year } = footerDateParts();
-  drawTextField(page, font, { key: 'cidade', page: 4, x: 130, top: 316, width: 155, fontSize: 7 }, rea.dados.cidade || rea.cidade);
-  drawTextField(page, font, { key: 'day', page: 4, x: 292, top: 316, width: 24, fontSize: 7 }, day);
-  drawTextField(page, font, { key: 'month', page: 4, x: 341, top: 316, width: 90, fontSize: 7 }, month);
-  drawTextField(page, font, { key: 'year', page: 4, x: 446, top: 316, width: 44, fontSize: 7 }, year);
+  drawTextField(page, font, { key: 'cidade', page: 4, x: 130, top: 316 + P4_DESLOCAMENTO, width: 155, fontSize: 7 }, rea.dados.cidade || rea.cidade);
+  drawTextField(page, font, { key: 'day', page: 4, x: 292, top: 316 + P4_DESLOCAMENTO, width: 24, fontSize: 7 }, day);
+  drawTextField(page, font, { key: 'month', page: 4, x: 341, top: 316 + P4_DESLOCAMENTO, width: 90, fontSize: 7 }, month);
+  drawTextField(page, font, { key: 'year', page: 4, x: 446, top: 316 + P4_DESLOCAMENTO, width: 44, fontSize: 7 }, year);
 }
 
 export async function gerarReaPdf(rea: ReaRegistro): Promise<Blob> {
@@ -352,6 +429,7 @@ export async function gerarReaPdf(rea: ReaRegistro): Promise<Blob> {
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   const dados = rea.dados;
+  if (pages[3]) await desenharSecaoDiagrama(pdfDoc, pages[3], font, templateBytes, dados);
   for (const field of [...TEXT_FIELDS, ...resourceFields(), ...extinguisherFields()]) {
     const page = pages[field.page - 1];
     if (!page) continue;

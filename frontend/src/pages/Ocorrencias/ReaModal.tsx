@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FileText, Save, X } from 'lucide-react';
+import { FileText, ImagePlus, Save, X } from 'lucide-react';
 import {
   agenteExtintorReaKey,
+  chaveImagemRea,
   criarReaDadosVazios,
   limiteCaracteresRea,
   REA_AGENTES_EXTINTORES,
@@ -84,14 +85,112 @@ function ContadorCaracteres({ value, limite }: { value: string; limite?: number 
   );
 }
 
+/** Reduz a foto (máx. 1600 px, JPEG) para o REA não ficar pesado no banco nem no PDF. */
+async function comprimirImagem(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    const escala = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * escala));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * escala));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas indisponível');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function ImagensCampo({
+  field,
+  dados,
+  setValue,
+}: {
+  field: ReaFormField;
+  dados: ReaDados;
+  setValue: (key: string, value: string) => void;
+}) {
+  const [erro, setErro] = useState('');
+  const total = field.imagens || 0;
+
+  async function selecionar(key: string, file: File | undefined) {
+    if (!file) return;
+    setErro('');
+    try {
+      setValue(key, await comprimirImagem(file));
+    } catch {
+      setErro('Não foi possível ler essa imagem. Use uma foto JPG ou PNG.');
+    }
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-xs text-graphite-500 dark:text-graphite-400">
+        Imagens (até {total}). No PDF elas aparecem abaixo do texto, lado a lado.
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {Array.from({ length: total }, (_, i) => {
+          const key = chaveImagemRea(field.key, i + 1);
+          const imagem = dados[key] || '';
+          return (
+            <div key={key} className="relative flex h-40 items-center justify-center overflow-hidden rounded-xl border border-dashed border-graphite-300 bg-graphite-50 dark:border-border-dark dark:bg-surface-card">
+              {imagem ? (
+                <>
+                  <img src={imagem} alt={`Imagem ${i + 1} do ${field.label}`} className="h-full w-full object-contain" />
+                  <button
+                    type="button"
+                    onClick={() => setValue(key, '')}
+                    className="absolute right-2 top-2 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-semibold text-red-600 shadow-sm hover:bg-white dark:bg-surface-elevated dark:text-red-400"
+                  >
+                    Remover
+                  </button>
+                </>
+              ) : (
+                <label className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1.5 text-xs font-medium text-graphite-500 hover:text-aviation-600 dark:text-graphite-400 dark:hover:text-aviation-400">
+                  <ImagePlus className="h-6 w-6" />
+                  Adicionar imagem {i + 1}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      void selecionar(key, file);
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {erro && <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">{erro}</p>}
+    </div>
+  );
+}
+
 function ReaField({
   field,
   value,
   onChange,
+  dados,
+  setValue,
 }: {
   field: ReaFormField;
   value: string;
   onChange: (value: string) => void;
+  dados?: ReaDados;
+  setValue?: (key: string, value: string) => void;
 }) {
   const limite = limiteCaracteresRea(field.key);
 
@@ -108,6 +207,7 @@ function ReaField({
           maxLength={limite}
         />
         <ContadorCaracteres value={value} limite={limite} />
+        {field.imagens && dados && setValue ? <ImagensCampo field={field} dados={dados} setValue={setValue} /> : null}
       </div>
     );
   }
@@ -365,7 +465,7 @@ export function ReaModal({ registro, numero, saving = false, onSave, onSelectBon
               <h3 className="mb-4 text-sm font-bold text-graphite-900 dark:text-graphite-100">{section.title}</h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                 {section.fields.map(field => (
-                  <ReaField key={field.key} field={field} value={dados[field.key] || ''} onChange={value => setValue(field.key, value)} />
+                  <ReaField key={field.key} field={field} value={dados[field.key] || ''} onChange={value => setValue(field.key, value)} dados={dados} setValue={setValue} />
                 ))}
               </div>
             </section>
@@ -383,7 +483,7 @@ export function ReaModal({ registro, numero, saving = false, onSave, onSelectBon
               <h3 className="mb-4 text-sm font-bold text-graphite-900 dark:text-graphite-100">{section.title}</h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                 {section.fields.map(field => (
-                  <ReaField key={field.key} field={field} value={dados[field.key] || ''} onChange={value => setValue(field.key, value)} />
+                  <ReaField key={field.key} field={field} value={dados[field.key] || ''} onChange={value => setValue(field.key, value)} dados={dados} setValue={setValue} />
                 ))}
               </div>
             </section>

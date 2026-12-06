@@ -34,6 +34,8 @@ export interface ReaFormField {
   numeric?: boolean;
   /** Unidade exibida ao lado do valor (no formulário, card e PDF). O valor salvo continua só o número. */
   unit?: string;
+  /** Quantidade de imagens que o campo aceita (saem no PDF abaixo do texto). */
+  imagens?: number;
 }
 
 export interface ReaFormSection {
@@ -182,8 +184,8 @@ export const REA_FORM_SECTIONS: ReaFormSection[] = [
   {
     title: '12. Diagrama',
     fields: [
-      { key: 'diagramaViasAcesso', label: '12.1 Local do Acidente e vias de acesso', type: 'textarea', rows: 3, colSpan: 4 },
-      { key: 'diagramaLocalAcidente', label: '12.2 Local do Acidente', type: 'textarea', rows: 3, colSpan: 4 },
+      { key: 'diagramaViasAcesso', label: '12.1 Local do Acidente e vias de acesso', type: 'textarea', rows: 3, colSpan: 4, imagens: 2 },
+      { key: 'diagramaLocalAcidente', label: '12.2 Local do Acidente', type: 'textarea', rows: 3, colSpan: 4, imagens: 2 },
     ],
   },
   {
@@ -309,8 +311,8 @@ export const REA_LIMITE_CARACTERES: Record<string, number> = {
   aeronavePoucosDanosIncendio: 38,
   aeronaveIncolumeAcidente: 38,
   aeronaveIncolumeIncendio: 38,
-  diagramaViasAcesso: 134,
-  diagramaLocalAcidente: 241,
+  diagramaViasAcesso: 360,
+  diagramaLocalAcidente: 360,
   informacoesNaoPassadasChefe: 241,
   gerenteSescinc: 148,
   coordenadorPrevEmerg: 148,
@@ -329,4 +331,9 @@ export function limiteCaracteresRea(key: string): number | undefined {
   if (!limite) return undefined;
   const unidade = REA_FIELD_UNITS[key];
   return unidade ? limite - unidade.length - 1 : limite;
+}
+
+/** Chave onde fica salva a imagem N de um campo (ex.: diagramaViasAcessoImagem1), como data URL JPEG. */
+export function chaveImagemRea(key: string, indice: number): string {
+  return `${key}Imagem${indice}`;
 }

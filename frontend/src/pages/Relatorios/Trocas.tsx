@@ -917,8 +917,16 @@ export function Trocas() {
 
   const years = useMemo(() => {
     const currentYear = new Date().getFullYear();
-    return Array.from({ length: 5 }, (_, i) => currentYear - i);
-  }, []);
+    const anos = new Set(Array.from({ length: 5 }, (_, i) => currentYear - i));
+    // Troca lançada para outro ano (ex.: em dezembro, para janeiro) precisa ter o ano no filtro.
+    fills.forEach(fill => {
+      if (fill.status === 'archived') return;
+      const ano = Number(getDataPlantaoTroca(fill).slice(0, 4));
+      if (ano) anos.add(ano);
+    });
+    anos.add(filterYear);
+    return [...anos].sort((a, b) => b - a);
+  }, [fills, filterYear]);
 
   const filteredFills = useMemo(() => {
     return fills.filter(fill => {

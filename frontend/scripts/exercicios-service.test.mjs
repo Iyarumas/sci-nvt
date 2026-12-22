@@ -111,6 +111,14 @@ test('ausente sem cobertura não é preenchido, nem se repetem pessoas ou se usa
   assert.equal(montarGuarnicoesExercicio({ ...params, equipe: 'Alfa' }).guarnicoes.cci02.baCe, '');
   assert.equal(montarGuarnicoesExercicio({ ...params, dataPlantao: '2026-11-13' }).guarnicoes.cci02.baCe, '');
 });
+test('vaga com o nome do chefe antigo é preenchida por quem exerce BA-CE; sem ninguém na função fica vazia', () => {
+  const m = structuredClone(mensal);
+  m.paradas[0].veiculos.cciF2.baCe = 'chefe antigo';
+  const result = montarGuarnicoesExercicio({ ...params, escalasCompletas: [m] });
+  assert.equal(result.guarnicoes.cci02.baCe, 'chefe');
+  assert.equal(result.chefeEquipe, 'Nome chefe');
+  assert.equal(montarGuarnicoesExercicio({ ...params, escalasCompletas: [m], efetivo: efetivo.filter(e => e.bombeiro.id !== 'chefe') }).guarnicoes.cci02.baCe, '');
+});
 test('cobertura resolve também o nome de guerra da vaga no plantão mensal', () => {
   const extra = member('extra', 'BA-MC', { id: 'motorista2', nome: 'Nome motorista2', cargo: 'BA-MC' });
   const result = montarGuarnicoesExercicio({ ...params, bombeiros: efetivo.map(e => e.bombeiro), efetivo: [...efetivo.filter(e => e.bombeiro.id !== 'motorista2'), extra] });

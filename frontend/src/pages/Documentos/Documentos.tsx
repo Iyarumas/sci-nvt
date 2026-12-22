@@ -347,7 +347,7 @@ export function Documentos() {
 
   function getAllFuncionarios() {
     return [
-      ...bombeirosList.map(b => ({ label: b.nomeCompleto, sublabel: `${b.cargo} - ${b.email}`, _type: 'bombeiro' as const, _raw: b })),
+      ...bombeirosList.filter(b => !b.dataDesligamento).map(b => ({ label: b.nomeCompleto, sublabel: `${b.cargo} - ${b.email}`, _type: 'bombeiro' as const, _raw: b })),
       ...apocsList.map(a => ({ label: a.nomeCompleto, sublabel: `APOC - ${a.email}`, _type: 'apoc' as const, _raw: a })),
     ];
   }

@@ -113,7 +113,7 @@ export function InspecaoCheck() {
   }, [extintores, hidrantes, busca, tipo]);
 
   const bombeirosFiltrados = useMemo(() => {
-    let lista = bombeiros;
+    let lista = bombeiros.filter(b => !b.dataDesligamento);
     if (equipeSelecionada) lista = lista.filter(b => b.equipe === equipeSelecionada);
     if (buscaPessoa) {
       const t = buscaPessoa.toLowerCase();

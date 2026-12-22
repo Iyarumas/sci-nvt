@@ -14,6 +14,20 @@ interface PolicyDto {
 /** Colunas que nunca saem da API nem podem ser filtradas/gravadas pelo CRUD generico. */
 const SENSITIVE_USER_COLUMNS = ['password', 'senha_hash'];
 
+/** Dados pessoais do cadastro de bombeiros: de quem foi desligado, nunca saem da API (continuam guardados no banco). */
+const COLUNAS_PESSOAIS_BOMBEIRO: Record<string, unknown> = {
+  cpf: '',
+  email: '',
+  celular: '',
+  data_nascimento: '',
+  idade: 0,
+  tipo_sanguineo: '',
+  cnh_numero: '',
+  cnh_categoria: '',
+  cnh_validade: '',
+  foto: '',
+};
+
 /** Tabelas que so administradores podem ler ou alterar. */
 const ADMIN_ONLY_TABLES = new Set(['convites']);
 
@@ -58,6 +72,14 @@ export function authorizeResource(user: AuthUser | undefined, table: string, act
   }
 
   if (table === 'usuarios') authorizeUsuarios(user, action, dto);
+  if (table === 'bombeiros') incluirSituacaoNoSelect(dto);
+}
+
+/** Quem pede dado pessoal recebe junto a data de desligamento: é ela que diz se o dado pode sair. */
+function incluirSituacaoNoSelect(dto: PolicyDto): void {
+  const colunas = (dto.select ?? '').split(',').map((coluna) => coluna.trim());
+  if (colunas.includes('data_desligamento')) return;
+  if (colunas.some((coluna) => coluna in COLUNAS_PESSOAIS_BOMBEIRO)) dto.select = `${dto.select}, data_desligamento`;
 }
 
 function authorizeUsuarios(user: AuthUser, action: ResourceAction, dto: PolicyDto): void {
@@ -110,12 +132,18 @@ function authorizeUsuarios(user: AuthUser, action: ResourceAction, dto: PolicyDt
   if (!Object.keys(payload).length) payload.updated_at = new Date().toISOString();
 }
 
-/** Remove colunas de senha de qualquer resposta da tabela usuarios. */
+/** Remove colunas de senha da tabela usuarios e os dados pessoais de bombeiros desligados. */
 export function sanitizeResourceResult<T extends { data: unknown }>(table: string, result: T): T {
-  if (table !== 'usuarios' || !result.data) return result;
+  if ((table !== 'usuarios' && table !== 'bombeiros') || !result.data) return result;
   const strip = (row: unknown) => {
-    if (row && typeof row === 'object') {
-      for (const column of SENSITIVE_USER_COLUMNS) delete (row as Record<string, unknown>)[column];
+    if (!row || typeof row !== 'object') return row;
+    const registro = row as Record<string, unknown>;
+    if (table === 'usuarios') {
+      for (const column of SENSITIVE_USER_COLUMNS) delete registro[column];
+    } else if (String(registro.data_desligamento ?? '').trim()) {
+      for (const [coluna, vazio] of Object.entries(COLUNAS_PESSOAIS_BOMBEIRO)) {
+        if (coluna in registro) registro[coluna] = vazio;
+      }
     }
     return row;
   };

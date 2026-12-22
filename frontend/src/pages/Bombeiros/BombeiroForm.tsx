@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Upload, Check, Move, RotateCcw, ZoomIn } from 'lucide-react';
 import { capitalizarNome } from '../../utils/capitalize';
+import { hojeLocalISO } from '../../utils/datas';
 import type { Bombeiro, Cargo, Equipe, Turno, CatCNH, Sexo } from '../../types/bombeiro';
 import {
   CARGO_OPTIONS,
@@ -354,6 +355,8 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
   }, [bombeiro]);
 
   const idade = calcularIdade(dataNascimento);
+  // Já gravado como inativo: os dados pessoais não vêm da API, não aparecem e não são regravados.
+  const jaInativo = !!bombeiro?.dataDesligamento;
   const cargoJaPodeRegistrosDiarios = cargo === 'BA-CE' || cargo === 'BA-LR';
   const cargoElegivelAutorizacaoRegistrosDiarios = !cargoJaPodeRegistrosDiarios && cargo !== 'GS';
 
@@ -399,19 +402,29 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
+    if (!matricula || !nomeCompleto || !nomeGuerra) {
+      setErro('Preencha matrícula, nome completo e nome de guerra.');
+      return;
+    }
+    // Um dado pessoal faltando não pode impedir o desligamento.
+    const conferirDadosPessoais = !jaInativo && !showDesligamento;
     const cnhIncompleta = temCnh && (!cnhNumero || !cnhCategoria || !cnhValidade);
-    if (!matricula || !nomeCompleto || !nomeGuerra || !cpf || !sexo || !dataNascimento || !tipoSanguineo || !email || !celular || !dataAdmissao || cnhIncompleta) {
+    if (conferirDadosPessoais && (!matricula || !nomeCompleto || !nomeGuerra || !cpf || !sexo || !dataNascimento || !tipoSanguineo || !email || !celular || !dataAdmissao || cnhIncompleta)) {
       setErro('Preencha todos os campos obrigatórios.');
       return;
     }
-    if (celular.replace(/\D/g, '').length !== 11) {
+    if (conferirDadosPessoais && celular.replace(/\D/g, '').length !== 11) {
       setErro('Informe o celular com DDD e os 9 dígitos. Ex.: (47) 99999-9999.');
+      return;
+    }
+    if (showDesligamento && !dataDesligamento) {
+      setErro('Informe a data de desligamento ou clique em Remover desligamento.');
       return;
     }
     setErro('');
     setSubmitting(true);
     try {
-      const solicitarAutorizacao = cargoElegivelAutorizacaoRegistrosDiarios && solicitarRegistrosDiarios;
+      const solicitarAutorizacao = !showDesligamento && cargoElegivelAutorizacaoRegistrosDiarios && solicitarRegistrosDiarios;
       const equipeAutorizacao = solicitarAutorizacao ? autorizacaoRegistrosDiariosEquipe : '';
       if (solicitarAutorizacao && !equipeAutorizacao) {
         setErro('Selecione a equipe que poderá ser criada/editada nos registros diários.');
@@ -486,7 +499,13 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
 
             {/* Informações Pessoais */}
             <fieldset>
-              <SectionTitle>Informações Pessoais</SectionTitle>
+              <SectionTitle>{jaInativo ? 'Identificação' : 'Informações Pessoais'}</SectionTitle>
+              {jaInativo && (
+                <p className="mb-3 text-sm text-graphite-500 dark:text-graphite-400">
+                  Bombeiro inativo: CPF, contato, nascimento, CNH e foto ficam ocultos.
+                  {!showDesligamento && ' Ao salvar sem o desligamento, ele volta a ficar ativo e esses dados reaparecem.'}
+                </p>
+              )}
               <div className="flex gap-6">
                 <div className="flex-1 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-4">
                 <div className="md:col-span-2">
@@ -499,6 +518,7 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
                   <input value={nomeGuerra} onChange={e => setNomeGuerra(e.target.value)} placeholder="Nome de guerra"
                     className={inputClass} />
                 </div>
+                {!jaInativo && (<>
                 <div>
                   <label className={labelClass}>CPF *</label>
                   <input value={cpf} onChange={e => setCpf(formatCPF(e.target.value))} placeholder="000.000.000-00"
@@ -535,7 +555,9 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
                     onChange={e => setCelular(formatTel(e.target.value))} placeholder="(47) 99999-9999"
                     className={inputClass} />
                 </div>
+                </>)}
                 </div>
+                {!jaInativo && (
                 <div className="flex shrink-0 flex-col items-center gap-2 pt-6">
                   <label className="flex h-28 w-28 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-graphite-300/60 bg-white/50 transition-all duration-200 hover:border-aviation-500/50 hover:bg-aviation-50/30 dark:border-border-dark dark:bg-surface-card dark:hover:border-aviation-400/50">
                     {foto ? (
@@ -561,6 +583,7 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
                     </div>
                   )}
                 </div>
+                )}
               </div>
             </fieldset>
 
@@ -616,6 +639,7 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
                     <label className={labelClass}>Data de Desligamento</label>
                     <input type="date" value={dataDesligamento} onChange={e => setDataDesligamento(e.target.value)}
                       className={inputClass} />
+                    <p className="mt-0.5 text-[11px] text-graphite-400 dark:text-graphite-500">Só vale depois de clicar em Salvar Alterações</p>
                   </div>
                 )}
                 <div className="md:col-span-2 rounded-xl border border-graphite-300/60 bg-white/70 px-4 py-3 transition-all duration-200 dark:border-border-dark dark:bg-surface-card">
@@ -670,7 +694,7 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
                   )}
                 </div>
                 {/* Ao lado da autorização para economizar espaço; os dados da CNH aparecem embaixo quando marcado. */}
-                <label className="flex cursor-pointer items-start gap-3 self-start rounded-xl border border-graphite-300/60 bg-white/70 px-4 py-3 transition-all duration-200 hover:border-aviation-500/50 md:col-span-2 dark:border-border-dark dark:bg-surface-card">
+                {!jaInativo && (<label className="flex cursor-pointer items-start gap-3 self-start rounded-xl border border-graphite-300/60 bg-white/70 px-4 py-3 transition-all duration-200 hover:border-aviation-500/50 md:col-span-2 dark:border-border-dark dark:bg-surface-card">
                   <input
                     type="checkbox"
                     checked={temCnh}
@@ -681,9 +705,9 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
                     <span className="block text-sm font-medium text-graphite-700 dark:text-graphite-200">Possui CNH</span>
                     <span className="mt-0.5 block text-[11px] text-graphite-400 dark:text-graphite-500">Marque para informar número, categoria e validade da CNH.</span>
                   </span>
-                </label>
+                </label>)}
               </div>
-              {temCnh && (
+              {temCnh && !jaInativo && (
                 <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-4">
                   <div>
                     <label className={labelClass}>CNH nº *</label>
@@ -750,7 +774,7 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
           <div className="flex shrink-0 items-center justify-between border-t border-graphite-200 px-6 py-4 dark:border-border-dark">
             <div>
               {bombeiro && !showDesligamento && (
-                <button type="button" onClick={() => setShowDesligamento(true)}
+                <button type="button" onClick={() => { setShowDesligamento(true); setDataDesligamento(hojeLocalISO()); }}
                   className="rounded-xl bg-gradient-to-r from-alert-red to-red-700 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-red-500/20 transition-all duration-200 hover:shadow-xl hover:shadow-red-500/30 hover:from-red-600 hover:to-red-700 active:scale-[0.98]">
                   Registrar Desligamento
                 </button>
@@ -763,6 +787,7 @@ export function BombeiroForm({ bombeiro, onSave, onClose, serverError }: Props) 
               )}
             </div>
             <div className="flex items-center gap-3">
+              {(erro || serverError) && <p role="alert" className="max-w-sm text-right text-sm text-alert-red dark:text-red-400">{erro || serverError}</p>}
               <button type="button" onClick={onClose}
                 className="rounded-xl border border-graphite-300/60 bg-white/80 px-5 py-2.5 text-sm font-medium text-graphite-700 backdrop-blur-sm transition-all duration-200 hover:bg-graphite-50 hover:border-graphite-300 dark:border-border-dark dark:bg-surface-card/80 dark:text-graphite-200 dark:hover:bg-surface-hover/50">
                 Cancelar

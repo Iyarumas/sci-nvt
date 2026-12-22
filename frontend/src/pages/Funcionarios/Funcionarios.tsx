@@ -216,6 +216,8 @@ function BombeiroDetailModal({
         </div>
 
         <div className="px-6 py-5 space-y-6">
+          {/* De quem foi desligado só aparecem os dados funcionais. */}
+          {!bombeiro.dataDesligamento && (<>
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-aviation-600 dark:text-aviation-400">
               {fullAccess ? 'Informações Pessoais' : 'Informações Operacionais'}
@@ -236,6 +238,7 @@ function BombeiroDetailModal({
           </div>
 
           <div className="border-t border-graphite-200 dark:border-border-dark" />
+          </>)}
 
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-aviation-600 dark:text-aviation-400">Dados Funcionais</h3>
@@ -244,8 +247,8 @@ function BombeiroDetailModal({
               <InfoRow icon={User} label="Nome de Guerra" value={capitalize(bombeiro.nomeGuerra)} />
               {fullAccess && (
                 <>
-                  <InfoRow icon={Calendar} label="Nascimento" value={formatDate(bombeiro.dataNascimento)} />
-                  <InfoRow icon={Calendar} label="Idade" value={String(bombeiro.idade || '')} />
+                  {!bombeiro.dataDesligamento && <InfoRow icon={Calendar} label="Nascimento" value={formatDate(bombeiro.dataNascimento)} />}
+                  {!bombeiro.dataDesligamento && <InfoRow icon={Calendar} label="Idade" value={String(bombeiro.idade || '')} />}
                   <InfoRow icon={Calendar} label="Admissão" value={formatDate(bombeiro.dataAdmissao)} />
                 </>
               )}

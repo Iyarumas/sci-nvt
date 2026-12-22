@@ -234,6 +234,15 @@ export async function criarBombeiro(data: Omit<Bombeiro, 'id' | 'createdAt' | 'u
   return rowToBombeiro(created);
 }
 
+/** Os dados pessoais de quem já está inativo vêm em branco da API: tirá-los do envio evita apagar o que está guardado. */
+export function semDadosPessoais(data: Partial<Bombeiro>): Partial<Bombeiro> {
+  const resto = { ...data };
+  for (const campo of ['cpf', 'email', 'celular', 'dataNascimento', 'idade', 'tipoSanguineo', 'cnhNumero', 'cnhCategoria', 'cnhValidade', 'foto'] as const) {
+    delete resto[campo];
+  }
+  return resto;
+}
+
 export async function atualizarBombeiro(id: string, data: Partial<Bombeiro>): Promise<Bombeiro | null> {
   const db = getDb();
   const row: Record<string, unknown> = {};

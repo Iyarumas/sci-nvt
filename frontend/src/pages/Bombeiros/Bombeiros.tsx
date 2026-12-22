@@ -3,7 +3,7 @@ import { Shield, Search, Plus, Pencil, Trash2, AlertCircle, Lock } from 'lucide-
 import { PageContainer } from '../../components/layout/PageContainer';
 import { PageTitle } from '../../components/layout/PageTitle';
 import { useAuth } from '../../context/AuthContext';
-import { listarBombeiros, buscarBombeiro, criarBombeiro, atualizarBombeiro, excluirBombeiro } from '../../services/bombeiroService';
+import { listarBombeiros, buscarBombeiro, criarBombeiro, atualizarBombeiro, semDadosPessoais, excluirBombeiro } from '../../services/bombeiroService';
 import type { Bombeiro } from '../../types/bombeiro';
 import { CARGO_OPTIONS, EQUIPE_OPTIONS, ABBR_CARGO, getHorarioTrabalho } from '../../types/bombeiro';
 import { BombeiroForm } from './BombeiroForm';
@@ -135,7 +135,7 @@ export function Bombeiros() {
         autorizacaoRegistrosDiariosDecididoEm: cancelouAutorizacao ? '' : data.autorizacaoRegistrosDiariosDecididoEm,
       };
       if (editando) {
-        await atualizarBombeiro(editando.id, payload);
+        await atualizarBombeiro(editando.id, editando.dataDesligamento ? semDadosPessoais(payload) : payload);
       } else {
         await criarBombeiro(payload);
       }

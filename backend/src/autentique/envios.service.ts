@@ -437,8 +437,8 @@ export class EnviosService {
     if (!result.rows.length) throw new NotFoundException('LRO não encontrado.');
     const dados = result.rows[0].dados ?? {};
     const chefeInformado = String(dados.chefeAssinatura || dados.chefeEquipe || '').trim();
-    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string }>(
-      `SELECT id::text AS id, nome_completo, nome_guerra, cargo FROM bombeiros`,
+    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string; data_desligamento: string }>(
+      `SELECT id::text AS id, nome_completo, nome_guerra, cargo, data_desligamento FROM bombeiros`,
     );
     const chefe = cadastro.rows.find(b => normalizarNome(b.nome_completo) === normalizarNome(chefeInformado))
       ?? cadastro.rows.find(b => normalizarNome(b.nome_guerra) === normalizarNome(chefeInformado));
@@ -457,9 +457,9 @@ export class EnviosService {
    */
   private async gerenteDoDia(
     data: string,
-    cadastro: { id: string; nome_completo: string; nome_guerra: string; cargo: string }[],
+    cadastro: { id: string; nome_completo: string; nome_guerra: string; cargo: string; data_desligamento: string }[],
   ): Promise<string> {
-    const titulares = cadastro.filter(b => String(b.cargo).toUpperCase() === 'GS');
+    const titulares = cadastro.filter(b => String(b.cargo).toUpperCase() === 'GS' && !b.data_desligamento);
     if (!titulares.length) throw new BadRequestException('Nenhum gerente (cargo GS) no cadastro de bombeiros.');
     if (titulares.length > 1) throw new BadRequestException('Há mais de um gerente (cargo GS) no cadastro de bombeiros.');
     const titular = titulares[0];
@@ -532,8 +532,8 @@ export class EnviosService {
     const chefeSolicitado = doPapel('Chefe do solicitado');
     if (!chefeSolicitante) throw new BadRequestException('Não foi possível achar o chefe de equipe do solicitante nessa data.');
     if (!chefeSolicitado) throw new BadRequestException('Não foi possível achar o chefe de equipe do solicitado nessa data.');
-    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string }>(
-      `SELECT id::text AS id, nome_completo, nome_guerra, cargo FROM bombeiros`,
+    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string; data_desligamento: string }>(
+      `SELECT id::text AS id, nome_completo, nome_guerra, cargo, data_desligamento FROM bombeiros`,
     );
     const gerente = await this.gerenteDoDia(dataISO(dados.data_solicitada), cadastro.rows);
     return {
@@ -561,8 +561,8 @@ export class EnviosService {
     );
     const registro = result.rows[0];
     if (!registro) throw new NotFoundException('TP/EPR não encontrado.');
-    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string }>(
-      `SELECT id::text AS id, nome_completo, nome_guerra, cargo FROM bombeiros`,
+    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string; data_desligamento: string }>(
+      `SELECT id::text AS id, nome_completo, nome_guerra, cargo, data_desligamento FROM bombeiros`,
     );
     const nomeCompletoDe = (nome: string) => {
       const chave = normalizarNome(nome);
@@ -609,8 +609,8 @@ export class EnviosService {
     );
     const registro = result.rows[0];
     if (!registro) throw new NotFoundException('TAF não encontrado.');
-    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string }>(
-      `SELECT id::text AS id, nome_completo, nome_guerra, cargo FROM bombeiros`,
+    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string; data_desligamento: string }>(
+      `SELECT id::text AS id, nome_completo, nome_guerra, cargo, data_desligamento FROM bombeiros`,
     );
     const nomeCompletoDe = (nome: string) => {
       const chave = normalizarNome(nome);
@@ -658,8 +658,8 @@ export class EnviosService {
     );
     const registro = result.rows[0];
     if (!registro) throw new NotFoundException('Exercício não encontrado.');
-    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string }>(
-      `SELECT id::text AS id, nome_completo, nome_guerra, cargo FROM bombeiros`,
+    const cadastro = await this.database.query<{ id: string; nome_completo: string; nome_guerra: string; cargo: string; data_desligamento: string }>(
+      `SELECT id::text AS id, nome_completo, nome_guerra, cargo, data_desligamento FROM bombeiros`,
     );
     const nomeCompletoDe = (nome: string) => {
       const chave = normalizarNome(nome);

@@ -4,7 +4,7 @@ import test from 'node:test';
 
 // Usa o código compilado com um banco em memória; não acessa nenhum banco real.
 const require = createRequire(import.meta.url);
-const { authorizeResource } = require('../dist/resources/resources.policy.js');
+const { authorizeResource, sanitizeResourceResult } = require('../dist/resources/resources.policy.js');
 const { ResourcesService } = require('../dist/resources/resources.service.js');
 
 const bombeiros = [
@@ -69,4 +69,26 @@ test('BA-CE decide a autorização de registros diários só da própria equipe 
 
 test('outras tabelas não passam por essa regra', async () => {
   await servico().conferirCadastroPessoas('epis', 'delete', { filters: alvo('x') }, usuario('bombeiro', 'BA-2'));
+});
+
+test('dados pessoais de bombeiro desligado não saem da API; os do ativo continuam', () => {
+  const pessoa = desligamento => ({
+    id: '1', nome_completo: 'Fulano', matricula: 'M1', cpf: '000', email: 'a@b.c', celular: '1', data_nascimento: '2000-01-01', idade: 26,
+    tipo_sanguineo: 'A+', cnh_numero: '9', cnh_categoria: 'B', cnh_validade: '2030-01-01', foto: 'x', data_desligamento: desligamento,
+  });
+  const { data } = sanitizeResourceResult('bombeiros', { data: [pessoa('2026-12-01'), pessoa('')] });
+  assert.deepEqual(data[0], {
+    id: '1', nome_completo: 'Fulano', matricula: 'M1', cpf: '', email: '', celular: '', data_nascimento: '', idade: 0,
+    tipo_sanguineo: '', cnh_numero: '', cnh_categoria: '', cnh_validade: '', foto: '', data_desligamento: '2026-12-01',
+  });
+  assert.deepEqual(data[1], pessoa(''));
+});
+
+test('pedir só o CPF traz junto a data de desligamento, para poder ocultar', () => {
+  const dto = { select: 'id, cpf' };
+  authorizeResource(usuario('admin', null), 'bombeiros', 'query', dto);
+  assert.match(dto.select, /data_desligamento/);
+  const semPessoais = { select: 'id, nome_guerra' };
+  authorizeResource(usuario('admin', null), 'bombeiros', 'query', semPessoais);
+  assert.equal(semPessoais.select, 'id, nome_guerra');
 });

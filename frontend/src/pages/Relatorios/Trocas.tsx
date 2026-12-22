@@ -1208,7 +1208,8 @@ export function Trocas() {
 
   function montarFuncionarios(incluirApoc: boolean) {
     return [
-      ...bombeirosList.map(b => {
+      // Inativo só é reconhecido nas trocas antigas; não aparece para escolher.
+      ...bombeirosList.filter(b => incluirApoc || !b.dataDesligamento).map(b => {
         const cargoLabel = CARGO_OPTIONS.find(c => c.value === b.cargo)?.label || b.cargo;
         return { label: b.nomeCompleto, sublabel: `${cargoLabel} - ${b.email}`, _type: 'bombeiro' as const, _raw: b };
       }),

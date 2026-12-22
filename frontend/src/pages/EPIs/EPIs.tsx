@@ -187,7 +187,9 @@ export function EPIs() {
   }, [epis, termo]);
 
   const funcionariosFiltrados = useMemo(() => {
-    let lista = funcionarios;
+    // Inativo só aparece enquanto ainda tiver EPI para devolver.
+    let lista = funcionarios.filter(f => !f.dataDesligamento
+      || epis.some(e => (e.colaboradorId === f.id || e.colaborador === f.nomeGuerra) && e.status !== 'devolvido'));
     if (filtroEquipe) lista = lista.filter(f => f.equipe === filtroEquipe);
     if (filtroFuncao) lista = lista.filter(f => f.cargo === filtroFuncao);
     if (termo) {

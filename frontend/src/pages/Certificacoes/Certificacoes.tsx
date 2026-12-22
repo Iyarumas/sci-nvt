@@ -953,7 +953,7 @@ export function Certificacoes() {
     }
 
     const paramsBombeiros = canManageCertificacoes ? undefined : { equipe: equipeEscopo as Equipe };
-    const lista = await listarBombeiros(paramsBombeiros);
+    const lista = (await listarBombeiros(paramsBombeiros)).filter(b => !b.dataDesligamento);
     const funcionarioIds = lista.map(b => b.id);
     const filtroCertificacoes = canManageCertificacoes ? undefined : { funcionarioIds };
     const [nrs, cursos] = await Promise.all([

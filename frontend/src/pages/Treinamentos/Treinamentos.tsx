@@ -127,7 +127,7 @@ export function Treinamentos({ tipoPadrao }: { tipoPadrao?: string }) {
   const participantesFiltrados = useMemo(() => {
     if (!searchPart) return [];
     const t = searchPart.toLowerCase();
-    return bombeiros.filter(b => b.nomeCompleto.toLowerCase().includes(t) || b.nomeGuerra.toLowerCase().includes(t)).slice(0, 8);
+    return bombeiros.filter(b => !b.dataDesligamento && (b.nomeCompleto.toLowerCase().includes(t) || b.nomeGuerra.toLowerCase().includes(t))).slice(0, 8);
   }, [bombeiros, searchPart]);
 
   function resetForm() {

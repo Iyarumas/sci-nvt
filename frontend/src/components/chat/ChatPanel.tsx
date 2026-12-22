@@ -30,7 +30,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     async function carregar() {
       const data = await listarBombeiros();
-      setBombeiros(data);
+      setBombeiros(data.filter(b => !b.dataDesligamento));
     }
     carregar();
   }, []);

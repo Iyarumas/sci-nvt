@@ -1451,6 +1451,31 @@ assert.equal(montarMembrosEscalaMensalPlantao({
 }).some(entry => entry.bombeiro.id === ferista.id), false,
 'Uma cobertura encerrada não mantém o substituto externo em uma mensal posterior');
 
+// Troca de chefe no cadastro depois da mensal gerada: o chefe antigo saiu e o líder foi promovido.
+const lrPromovido = { ...lr, cargo: 'BA-CE' };
+const mcPromovido = { ...mc, cargo: 'BA-LR' };
+const veiculosAntesDaTroca = {
+  cciF2: { baCe: ce.nomeGuerra, baMc: mc.nomeGuerra, ba2: ba2.nomeGuerra },
+  cciF3: { baMc: '-', ba2_1: '-', ba2_2: '-' },
+  crs: { baMc: '-', baLr: lr.nomeGuerra, ba2_1: '-', ba2_2: '-' },
+};
+const contextoTrocaDeChefe = {
+  ...contextoCorrenteMensal,
+  bombeiros: [lrPromovido, ba2, mcPromovido, ferista],
+  vigencias: [], feriasGozo: [],
+  escalasCompletas: [{ ...mensalComCorrenteLegada, paradas: [{ dia: 2, data: '2026-10-02', radio: [], veiculos: veiculosAntesDaTroca }] }],
+  dataPlantao: '2026-10-02',
+};
+const cargosAposTroca = { [lr.id]: 'BA-CE', [mc.id]: 'BA-LR', [ba2.id]: 'BA-2' };
+assert.deepEqual(cargosDoEfetivo(montarEfetivoOperacional(contextoTrocaDeChefe)), cargosAposTroca,
+  'Com o chefe antigo excluído, o promovido assume BA-CE mesmo na vaga antiga da mensal');
+assert.deepEqual(cargosDoEfetivo(montarEfetivoOperacional({
+  ...contextoTrocaDeChefe, bombeiros: [{ ...ce, dataDesligamento: '2026-10-01' }, ...contextoTrocaDeChefe.bombeiros],
+})), cargosAposTroca, 'Com o chefe antigo desligado (sem excluir), o resultado é o mesmo');
+assert.deepEqual(cargosDoEfetivo(montarEfetivoOperacional({
+  ...contextoTrocaDeChefe, bombeiros: [{ ...ce, cargo: 'BA-2' }, ...contextoTrocaDeChefe.bombeiros],
+})), { ...cargosAposTroca, [ce.id]: 'BA-2' }, 'O chefe que trocou de cargo não continua como BA-CE pela mensal');
+
 // O quadro mensal pertence ao mes de inicio das ferias, inclusive suas coberturas.
 const feriasQuadroSetembro = gozo(mc, {
   id: 'quadro-ferias-setembro',

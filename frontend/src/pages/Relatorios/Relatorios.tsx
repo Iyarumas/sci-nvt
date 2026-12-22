@@ -34,7 +34,7 @@ export function Relatorios() {
     listarOcorrencias({ numeroPrefixo: 'BONA' }).then(o => setOcorrenciasCount(o.length)).catch(() => {});
     listarPTRBACompletos().then(p => setPtrbCount(p.length)).catch(() => {});
     listarLROs().then(l => setLroCount(l.length)).catch(() => {});
-    listarBombeiros().then(b => setEfetivoCount(b.length)).catch(() => {});
+    listarBombeiros().then(b => setEfetivoCount(b.filter(x => !x.dataDesligamento).length)).catch(() => {});
   }, [canVisualizarRelatorios, loadingContexto]);
 
   const cards: ReportCard[] = [

@@ -292,6 +292,49 @@ function cargoMensalNoPlantao(params: {
   return bombeiro.equipe === equipe ? bombeiro.cargo : null;
 }
 
+/**
+ * Troca de chefe ou líder no cadastro depois que a mensal foi gerada: a mensal ainda mostra a pessoa
+ * na vaga antiga. O titular do cadastro (BA-CE/BA-LR) assume a função e quem saiu dela volta ao
+ * próprio cargo. Coberturas do dia (férias, substituição) e pessoas de fora continuam como estão.
+ */
+function aplicarChefiaDoCadastro(params: {
+  membros: Array<{ bombeiro: Bombeiro; cargoExercido: string }>;
+  ativos: Bombeiro[];
+  vigencias: VigenciaSubstituicao[];
+  feriasGozo: FeriasGozo[];
+  equipe: string;
+  dataPlantao: string;
+}): void {
+  const { membros, ativos, vigencias, feriasGozo, equipe, dataPlantao } = params;
+  const cobrindo = new Set<string>();
+  const ausentes = new Set<string>();
+  for (const v of vigencias) {
+    if (!v.ativa || !v.substitutoId || !estaNoPeriodoISO(dataPlantao, v.dataInicio, v.dataFim)) continue;
+    if (v.substitutoId === v.funcionarioOriginalId) continue;
+    cobrindo.add(v.substitutoId);
+    ausentes.add(v.funcionarioOriginalId);
+  }
+  for (const g of feriasGozo) {
+    if (!estaNoPeriodoISO(dataPlantao, g.dataInicio, g.dataFim)) continue;
+    if (g.substitutoId) cobrindo.add(g.substitutoId);
+    ausentes.add(g.funcionarioId);
+  }
+
+  for (const cargo of ['BA-CE', 'BA-LR']) {
+    const titular = ativos.find(b =>
+      b.equipe === equipe && b.cargo === cargo && !ausentes.has(b.id) && !cobrindo.has(b.id)
+    );
+    if (!titular) continue;
+    const naVaga = membros.filter(m => m.cargoExercido === cargo);
+    if (naVaga.some(m =>
+      m.bombeiro.cargo === cargo || m.bombeiro.equipe !== equipe || cobrindo.has(m.bombeiro.id)
+    )) continue;
+    for (const membro of naVaga) membro.cargoExercido = membro.bombeiro.cargo;
+    const membroTitular = membros.find(m => m.bombeiro.id === titular.id);
+    if (membroTitular) membroTitular.cargoExercido = cargo;
+  }
+}
+
 export function montarMembrosEscalaMensalPlantao(params: {
   bombeiros: Bombeiro[];
   escalasCompletas?: EscalaMensalCompleta[];
@@ -318,6 +361,7 @@ export function montarMembrosEscalaMensalPlantao(params: {
     usados.add(bombeiro.id);
   }
 
+  aplicarChefiaDoCadastro({ membros, ativos, vigencias, feriasGozo, equipe, dataPlantao });
   return membros;
 }
 
@@ -842,6 +886,16 @@ export function montarGuarnicoesExercicio(params: {
     cci03: { baMc: slot(origem.cci03.baMc, ['BA-MC']), ba2_1: slot(origem.cci03.ba2_1, ['BA-2']), ba2_2: slot(origem.cci03.ba2_2, ['BA-2']) },
     crs: { baMc: slot(origem.crs.baMc, ['BA-MC']), baLr: slot(origem.crs.baLr, ['BA-LR']), baRe1: slot(origem.crs.baRe1, ['BA-RE', 'BA-2']), baRe2: slot(origem.crs.baRe2, ['BA-RE', 'BA-2']) },
   };
+  // Escala feita antes da troca de chefe ou líder: a vaga traz o nome antigo, então entra quem exerce a função.
+  if (diaria || mensal) {
+    const quemExerce = (cargo: string) => {
+      const entry = efetivo.find(e => e.cargoExercido === cargo && !usados.has(e.bombeiro.id));
+      if (entry) usados.add(entry.bombeiro.id);
+      return entry?.bombeiro.nomeGuerra || '';
+    };
+    if (!guarnicoes.cci02.baCe) guarnicoes.cci02.baCe = quemExerce('BA-CE');
+    if (!guarnicoes.crs.baLr) guarnicoes.crs.baLr = quemExerce('BA-LR');
+  }
   const noHorario = (inicio: string, fim: string) => inicio <= fim ? hora >= inicio && hora < fim : hora >= inicio || hora < fim;
   const nomeRadio = diaria
     ? diaria.radio.find(r => noHorario(r.horarioInicio, r.horarioFim))?.nomeGuerra

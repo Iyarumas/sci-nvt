@@ -153,12 +153,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!getAuthToken()) return;
     let cancelled = false;
     apiFetch<{ user: Usuario }>('/auth/me', { cache: 'no-store' })
-      .then(({ user: remote }) => {
+      .then(async ({ user: remote }) => {
         if (cancelled || !remote) return;
         cacheStoredUser(remote);
+        // Cargo e equipe podem ter mudado no cadastro depois do login.
+        const bombeiro = remote.personType === 'bombeiro' && remote.personId
+          ? await obterBombeiro(remote.personId).catch(() => null)
+          : null;
+        if (cancelled) return;
         setUser(prev => {
-          if (!prev || (prev.role === remote.role && prev.username === remote.username)) return prev;
-          const next = { ...prev, username: remote.username, role: remote.role || 'sem_funcao' };
+          if (!prev) return prev;
+          const pessoaMudou = !!bombeiro && (prev.pessoa?.id !== bombeiro.id ||
+            prev.pessoa.funcao !== bombeiro.cargo || prev.pessoa.equipe !== bombeiro.equipe);
+          if (!pessoaMudou && prev.role === remote.role && prev.username === remote.username) return prev;
+          const next: User = { ...prev, username: remote.username, role: remote.role || 'sem_funcao' };
+          if (pessoaMudou) {
+            next.pessoa = {
+              id: bombeiro.id,
+              nomeGuerra: bombeiro.nomeGuerra,
+              foto: bombeiro.foto || undefined,
+              funcao: bombeiro.cargo,
+              equipe: bombeiro.equipe,
+              personType: 'bombeiro',
+            };
+          }
           saveSession(next);
           return next;
         });

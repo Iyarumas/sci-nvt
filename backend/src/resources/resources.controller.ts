@@ -52,6 +52,7 @@ export class ResourcesController {
 
   private afterMutation(table: string): void {
     // Mudanca de funcao ou exclusao de usuario passa a valer imediatamente.
-    if (table === 'usuarios') this.auth.invalidateUserCache();
+    // O cargo do cadastro (bombeiros) tambem define a funcao do usuario.
+    if (table === 'usuarios' || table === 'bombeiros') this.auth.invalidateUserCache();
   }
 }

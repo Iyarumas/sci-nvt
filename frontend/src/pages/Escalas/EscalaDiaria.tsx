@@ -1183,7 +1183,11 @@ function EscalaDiariaForm({
         const nomeBase = nomeEscalaMensal(nome);
         if (!nomeBase || !cargoEsperado) return nomeBase;
         const pessoaBase = pessoaPorNomeEscala(nomeBase);
-        if (!pessoaBase?.id) return nomeBase;
+        const titularDaChefia = cargoEsperado === 'BA-CE' || cargoEsperado === 'BA-LR'
+          ? efetivoBaseDoDia.find(entry => entry.cargoExercido === cargoEsperado)?.bombeiro.nomeGuerra
+          : undefined;
+        // Pessoa que saiu do cadastro: a vaga fica livre para quem está na equipe.
+        if (!pessoaBase?.id) return titularDaChefia || '';
 
         const mesmaPessoaNoCargo = efetivoBaseDoDia.find(entry =>
           entry.bombeiro.id === pessoaBase.id && entry.cargoExercido === cargoEsperado
@@ -1193,7 +1197,14 @@ function EscalaDiariaForm({
         const substitutoDaVaga = efetivoBaseDoDia.find(entry =>
           entry.substituindo?.id === pessoaBase.id && entry.cargoExercido === cargoEsperado
         );
-        return substitutoDaVaga?.bombeiro.nomeGuerra || nomeBase;
+        if (substitutoDaVaga) return substitutoDaVaga.bombeiro.nomeGuerra;
+
+        if (titularDaChefia) return titularDaChefia;
+        // Quem virou chefe ou líder depois da mensal não ocupa mais a vaga antiga.
+        const assumiuChefia = efetivoBaseDoDia.some(entry =>
+          entry.bombeiro.id === pessoaBase.id && (entry.cargoExercido === 'BA-CE' || entry.cargoExercido === 'BA-LR')
+        );
+        return assumiuChefia ? '' : nomeBase;
       };
 
       const resolverNomeMensalParaRadio = (nome?: string): string => {

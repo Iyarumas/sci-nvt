@@ -36,7 +36,7 @@ import type { APOC } from '../../types/apoc';
 import { FUNCAO_APOC_OPTIONS } from '../../types/apoc';
 import { estaNoPeriodoISO, formatarDataBR, formatarDataHoraBR, hojeLocalISO, normalizarDataISO } from '../../utils/datas';
 import { nomeArquivoTrocaServicoPdf } from '../../utils/documentFileNames';
-import { resolverPessoaNoPlantaoOperacional } from '../../utils/efetivoOperacional';
+import { chefeDaEquipeNoPlantao, resolverPessoaNoPlantaoOperacional } from '../../utils/efetivoOperacional';
 import {
   atualizarEnvioAssinatura,
   baixarPdfAssinado,
@@ -1008,21 +1008,15 @@ export function Trocas() {
     }
   }
 
-  /** Quem está como BA-CE na equipe naquela data (considera ferista, férias e substituições). */
+  /** Quem está como BA-CE na equipe naquela data (considera ferista, férias e substituições; nunca inativo). */
   function chefeDaEquipeNaData(equipe: string, data: string): string {
-    if (!equipe || !data) return '';
-    const chefe = (bombeirosList as Bombeiro[]).find(bombeiro => {
-      const noPlantao = resolverPessoaNoPlantaoOperacional({
-        pessoa: bombeiro,
-        bombeiros: bombeirosList,
-        vigencias: vigenciasList,
-        escalasCompletas: escalasCompletasList,
-        equipe,
-        dataPlantao: data,
-      });
-      return noPlantao.pertence && (noPlantao.cargoExercido || bombeiro.cargo) === 'BA-CE';
-    });
-    return chefe?.nomeCompleto || '';
+    return chefeDaEquipeNoPlantao({
+      bombeiros: bombeirosList,
+      vigencias: vigenciasList,
+      escalasCompletas: escalasCompletasList,
+      equipe,
+      dataPlantao: data,
+    })?.nomeCompleto || '';
   }
 
   /** Solicitante, solicitado e o chefe de cada um, cada chefe na data em que a pessoa folga. */

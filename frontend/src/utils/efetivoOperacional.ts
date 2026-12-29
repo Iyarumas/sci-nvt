@@ -814,6 +814,28 @@ export function montarEfetivoOperacional(params: {
   });
 }
 
+/**
+ * Chefe (BA-CE) da equipe na data, pela mesma regra do efetivo da escala: inativo nunca aparece e,
+ * nas férias ou substituição do titular, vale quem está cobrindo. Sem cobertura lançada, fica o
+ * titular ativo do cadastro.
+ */
+export function chefeDaEquipeNoPlantao(params: {
+  bombeiros: Bombeiro[];
+  vigencias?: VigenciaSubstituicao[];
+  feriasGozo?: FeriasGozo[];
+  escalasCompletas?: EscalaMensalCompleta[];
+  equipe: string;
+  dataPlantao: string;
+}): Bombeiro | undefined {
+  const { bombeiros, vigencias = [], feriasGozo = [], escalasCompletas, equipe, dataPlantao } = params;
+  if (!equipe || !dataPlantao) return undefined;
+  const noEfetivo = montarEfetivoOperacional({
+    bombeiros, vigencias, feriasGozo, escalasCompletas, trocaFills: [], equipe, dataPlantao, aplicarTrocas: false,
+  }).find(entry => entry.cargoExercido === 'BA-CE');
+  return noEfetivo?.bombeiro
+    || bombeiros.find(b => !b.dataDesligamento && b.equipe === equipe && b.cargo === 'BA-CE');
+}
+
 export function montarOpcoesEfetivoOperacional(efetivo: EfetivoOperacionalEntry[], equipe: string): AtivoItem[] {
   return efetivo.map(entry => ({
     id: entry.bombeiro.id,

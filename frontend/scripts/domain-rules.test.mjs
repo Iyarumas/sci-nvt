@@ -82,6 +82,7 @@ const {
   resolverPosicoesQuadroEfetivos,
   montarMembrosEscalaMensalPlantao,
   resolverPessoaNoPlantaoOperacional,
+  chefeDaEquipeNoPlantao,
   montarEfetivoOperacional,
   montarExtrasAfastamentoDoDia,
   montarTrocasServicoDoDia,
@@ -1475,6 +1476,23 @@ assert.deepEqual(cargosDoEfetivo(montarEfetivoOperacional({
 assert.deepEqual(cargosDoEfetivo(montarEfetivoOperacional({
   ...contextoTrocaDeChefe, bombeiros: [{ ...ce, cargo: 'BA-2' }, ...contextoTrocaDeChefe.bombeiros],
 })), { ...cargosAposTroca, [ce.id]: 'BA-2' }, 'O chefe que trocou de cargo não continua como BA-CE pela mensal');
+
+// Chefe que assina a troca de serviço: o desligado continua no cadastro como BA-CE da equipe, mas quem aparece é o atual.
+const chefeDesligado = { ...ce, dataDesligamento: '2026-10-20' };
+const listaComDesligado = [chefeDesligado, ...contextoTrocaDeChefe.bombeiros];
+assert.equal(chefeDaEquipeNoPlantao({ ...contextoTrocaDeChefe, bombeiros: listaComDesligado })?.id, lr.id,
+  'O chefe desligado não aparece na troca, mesmo em data anterior ao desligamento');
+assert.equal(chefeDaEquipeNoPlantao({ ...contextoTrocaDeChefe, bombeiros: listaComDesligado, escalasCompletas: [] })?.id, lr.id,
+  'Sem escala mensal, o chefe atual também é encontrado');
+assert.equal(chefeDaEquipeNoPlantao({ ...contextoTrocaDeChefe, bombeiros: [chefeDesligado, ba2] }), undefined,
+  'Sem chefe ativo, o desligado não volta como alternativa');
+assert.equal(chefeDaEquipeNoPlantao({
+  ...contextoCorrenteMensal, escalasCompletas: [], dataPlantao: '2026-10-01',
+})?.id, lr.id, 'Nas férias do chefe, vale quem está cobrindo');
+assert.equal(chefeDaEquipeNoPlantao({
+  ...contextoCorrenteMensal, vigencias: [], feriasGozo: [gozo(ce, { dataInicio: '2026-10-01', dataFim: '2026-10-05', substitutoId: '' })],
+  escalasCompletas: [], dataPlantao: '2026-10-02',
+})?.id, ce.id, 'Férias sem cobertura lançada: continua o titular ativo');
 
 // O quadro mensal pertence ao mes de inicio das ferias, inclusive suas coberturas.
 const feriasQuadroSetembro = gozo(mc, {

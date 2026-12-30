@@ -11,7 +11,16 @@ export interface PosicaoAutentique {
   z: number;
   angle: number;
   scale: number;
-  element: 'SIGNATURE' | 'INITIALS' | 'NAME' | 'DATE' | 'CPF';
+  element: 'SIGNATURE' | 'INITIALS' | 'NAME' | 'DATE' | 'CPF' | 'SIGN_DATE';
+  /** SIGN_DATE: a data da assinatura com largura e letra escolhidas (o DATE quebra a data comprida em duas linhas). */
+  options?: {
+    sign_date: {
+      width: number;
+      height: number;
+      display_format: 'WRITTEN' | 'NUMERIC';
+      typography: { font_family: 'ARIMO' | 'LATO'; font_size: number; alignment: 'LEFT' | 'CENTER' };
+    };
+  };
 }
 
 export interface SignatarioAutentique {

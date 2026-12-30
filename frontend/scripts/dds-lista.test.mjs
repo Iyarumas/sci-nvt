@@ -18,7 +18,7 @@ function carregar(arquivo) {
   return module.exports;
 }
 const { aproveitarDdsAnterior, mesDaFolha, montarListaDds, lerFolhaDds, FolhaDdsIlegivel, criarPessoaIncluida, pessoasParaSalvar, porNaLista } = carregar(path.join(src, 'utils/ddsLista.ts'));
-const { LISTA_DDS, linhasAssinaturaDds } = carregar(path.join(src, 'services/ddsPdfService.ts'));
+const { LISTA_DDS, linhasAssinaturaDds, deslocamentoCabecalhoDds } = carregar(path.join(src, 'services/ddsPdfService.ts'));
 
 const pessoa = (id, nomeCompleto, extra = {}) => ({ id, nomeCompleto, cargo: 'BA-2', equipe: 'Alfa', dataDesligamento: '', ...extra });
 const montar = (dados = {}) => montarListaDds({ bombeiros: [], feriasGozo: [], afastamentos: [], vigencias: [], data: '2026-12-18', ...dados });
@@ -117,6 +117,13 @@ test('cada um assina na linha dele, na página certa', () => {
   assert.match(servidor, new RegExp(`COLUNA_DATA = ${LISTA_DDS.colunas[3]};`));
   assert.match(servidor, new RegExp(`COLUNA_ASSINATURA = ${LISTA_DDS.colunas[4]};`));
   assert.match(servidor, new RegExp(`ALTURA_LINHA = ${LISTA_DDS.alturaLinha};`));
+});
+
+test('só mexe nas bordas do cabeçalho quando a folha é o modelo da empresa', () => {
+  assert.deepEqual(deslocamentoCabecalhoDds({ x: 537.5, y: 63.5, largura: 31.2 }), { x: 0, y: 0 });
+  assert.deepEqual(deslocamentoCabecalhoDds({ x: 540.5, y: 61.5, largura: 31 }), { x: 3, y: -2 });
+  assert.equal(deslocamentoCabecalhoDds({ x: 500, y: 63.5, largura: 31.2 }), null);
+  assert.equal(deslocamentoCabecalhoDds({ x: 537.5, y: 63.5, largura: 40 }), null);
 });
 
 test('reconhece o mês escrito na folha', () => {

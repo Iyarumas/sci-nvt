@@ -28,6 +28,25 @@ export function linhasAssinaturaDds(paginasDaFolha: number, pessoas: PessoaDds[]
 }
 const FIM_CABECALHO = 84;
 
+/**
+ * Bordas do cabeçalho do modelo MMS.BR.ST.FOR.009. Na folha da empresa a linha de baixo foi desenhada à mão, torta e
+ * passando do quadro, e o logo cobre um pedaço da de cima: o sistema apaga as bordas e desenha outras, retas.
+ * `pagina` é onde fica a palavra PÁGINA nesse modelo; fora dali é outro cabeçalho, que fica como veio.
+ */
+const CABECALHO = {
+  pagina: { x: 537.5, y: 63.5, largura: 31.2 },
+  esquerda: 45, logo: 139, codigo: 478.7, revisao: 528.3, direita: 578,
+  topo: 28.3, meio: 54.3, fim: 80.7,
+};
+
+/** Quanto o cabeçalho da folha está deslocado em relação ao modelo, ou null se for outro cabeçalho. */
+export function deslocamentoCabecalhoDds(rotulo: FolhaDds['rotuloPagina']): { x: number; y: number } | null {
+  const { pagina } = CABECALHO;
+  const x = rotulo.x - pagina.x;
+  const y = rotulo.y - pagina.y;
+  return Math.abs(x) <= 8 && Math.abs(y) <= 8 && Math.abs(rotulo.largura - pagina.largura) <= 1.5 ? { x, y } : null;
+}
+
 export async function gerarPdfDds(folhaPdf: ArrayBuffer, folha: FolhaDds, pessoas: PessoaDds[]): Promise<Uint8Array<ArrayBuffer>> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const origem = await PDFDocument.load(folhaPdf);
@@ -97,10 +116,29 @@ export async function gerarPdfDds(folhaPdf: ArrayBuffer, folha: FolhaDds, pessoa
   // A folha vem com a contagem da empresa ("1 de 5"); o documento montado recebe a dele.
   const { x, y, largura } = folha.rotuloPagina;
   const paginas = doc.getPages();
+  const desloca = deslocamentoCabecalhoDds(folha.rotuloPagina);
+  const arrumarBordas = (pagina: PDFPage, d: { x: number; y: number }) => {
+    const c = CABECALHO;
+    const apagar = (x1: number, y1: number, x2: number, y2: number) =>
+      pagina.drawRectangle({ x: x1 + d.x, y: height - y2 - d.y, width: x2 - x1, height: y2 - y1, color: rgb(1, 1, 1) });
+    const borda = (x1: number, y1: number, x2: number, y2: number) => linha(pagina, x1 + d.x, y1 + d.y, x2 + d.x, y2 + d.y);
+    apagar(c.esquerda - 3, c.topo - 2, c.direita + 3, c.topo + 0.5);
+    apagar(c.esquerda - 3, c.fim - 2, c.direita + 3, c.fim + 3);
+    apagar(c.codigo - 1, c.meio - 0.8, c.direita + 1, c.meio + 0.8);
+    for (const x of [c.esquerda, c.logo, c.codigo, c.direita]) apagar(x - 1, c.topo, x + 1, c.fim);
+    apagar(c.revisao - 1, c.meio, c.revisao + 1, c.fim);
+
+    borda(c.esquerda, c.topo, c.direita, c.topo);
+    borda(c.esquerda, c.fim, c.direita, c.fim);
+    borda(c.codigo, c.meio, c.direita, c.meio);
+    for (const x of [c.esquerda, c.logo, c.codigo, c.direita]) borda(x, c.topo, x, c.fim);
+    borda(c.revisao, c.meio, c.revisao, c.fim);
+  };
   paginas.forEach((pagina, i) => {
     const numero = `${i + 1} de ${paginas.length}`;
     pagina.drawRectangle({ x: x - 4, y: height - y - 15.3, width: largura + 8, height: 12.5, color: rgb(1, 1, 1) });
     pagina.drawText(numero, { x: x + largura / 2 - normal.widthOfTextAtSize(numero, 9) / 2, y: height - y - 13.3, size: 9, font: normal, color: preto });
+    if (desloca) arrumarBordas(pagina, desloca);
   });
   return new Uint8Array(await doc.save());
 }

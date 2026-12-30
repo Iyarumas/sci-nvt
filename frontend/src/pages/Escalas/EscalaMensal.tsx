@@ -2,8 +2,9 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Calendar, ChevronDown, ChevronUp, Save, Printer, Pencil,
   Trash2, Radio, Shield, Users, ClipboardList,
-  Sparkles, AlertTriangle, X, Eye, Image, HelpCircle, Filter, Plus,
+  Sparkles, AlertTriangle, X, Eye, Image, HelpCircle, Filter, Plus, FileUp,
 } from 'lucide-react';
+import { ImportarEscala } from './ImportarEscala';
 import { SearchSelect, type AtivoItem } from '../../components/ui/SearchSelect';
 import { AlertModal } from '../../components/ui/AlertModal';
 import { AnimatedPageTour, type AnimatedTourStep } from '../../components/ui/AnimatedPageTour';
@@ -490,7 +491,7 @@ export function EscalaMensal() {
   const [bombeiros, setBombeiros] = useState<Bombeiro[]>([]);
   const [completas, setCompletas] = useState<EscalaMensalCompleta[]>([]);
   const [selecionada, setSelecionada] = useState<string | null>(null);
-  const [mode, setMode] = useState<'view' | 'setup' | 'list'>('list');
+  const [mode, setMode] = useState<'view' | 'setup' | 'list' | 'importar'>('list');
   const [msg, setMsg] = useState<string | null>(null);
 
   const agora = new Date();
@@ -519,7 +520,7 @@ export function EscalaMensal() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
   const tutorialOrigemRef = useRef<{
-    mode: 'view' | 'setup' | 'list';
+    mode: 'view' | 'setup' | 'list' | 'importar';
     selecionada: string | null;
     editingId: string | null;
     autoPreencherSetup: boolean;
@@ -1069,7 +1070,11 @@ export function EscalaMensal() {
       setEditingId(cfg.id);
       setAutoPreencherSetup(false);
       setMode('setup');
-      mostrarAlerta('Modo de edição', 'Edite as informações da escala e clique em Salvar Alterações para gravar no mesmo registro.', 'info');
+      if (cfg.radioManual?.importada) {
+        mostrarAlerta('Escala importada de PDF', 'O rádio desta escala foi copiado do PDF. Se você salvar alterações aqui, o sistema monta o rodízio de novo e a ordem pode mudar. Para manter a ordem, corrija no sistema de origem e importe outro PDF.', 'warning');
+      } else {
+        mostrarAlerta('Modo de edição', 'Edite as informações da escala e clique em Salvar Alterações para gravar no mesmo registro.', 'info');
+      }
     } catch (err) {
       mostrarAlerta('Erro ao abrir edição', err instanceof Error ? err.message : 'Erro desconhecido.', 'danger');
     }
@@ -1126,6 +1131,11 @@ export function EscalaMensal() {
         <div className="flex flex-wrap items-center justify-between gap-3" data-escala-mensal-tour="mensal-lista-topo">
           <h2 className="text-lg font-bold text-graphite-900 dark:text-graphite-100">Escala Mensal</h2>
           {canCreate && (
+            <div className="flex flex-wrap items-center gap-2">
+            <button type="button" title="Colocar uma escala pronta a partir do PDF" onClick={() => setMode('importar')}
+              className="flex items-center gap-2 rounded-xl border border-graphite-300/60 bg-white/80 px-4 py-2.5 text-sm font-medium text-graphite-700 transition-colors hover:bg-graphite-50 dark:border-border-dark dark:bg-surface-card dark:text-graphite-200 dark:hover:bg-surface-hover">
+              <FileUp className="h-4 w-4" /> Importar escala
+            </button>
             <button title="Criar uma nova escala mensal" onClick={() => {
               setEquipe(isGlobal ? '' : equipeEfetiva || ''); setMes(Number(filterListMes) || new Date().getMonth() + 1); setAno(Number(filterListAno) || new Date().getFullYear());
               setParidade('impar'); setPessoas(SLOTS.map(() => null)); setFaxinaModo('padrao'); setFaxinaPadrao({}); setFaxinaManual([criarLinhaFaxinaManual()]); setResponsabilidadesManual({}); setRadioManual(criarRadioManualVazio()); setMode('setup');
@@ -1135,6 +1145,7 @@ export function EscalaMensal() {
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-aviation-600 to-aviation-700 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-aviation-500/20">
               <Calendar className="h-4 w-4" /> Nova Escala Mensal
             </button>
+            </div>
           )}
         </div>
       )}
@@ -1190,6 +1201,16 @@ export function EscalaMensal() {
             )}
           </div>
         </div>
+      )}
+
+      {mode === 'importar' && (
+        <ImportarEscala
+          onCancelar={() => setMode('list')}
+          onSalva={async configId => {
+            await atualizarListaSelecionando(configId);
+            mostrarAlerta('Escala importada', 'A escala mensal foi conferida e salva com sucesso.', 'success');
+          }}
+        />
       )}
 
       {/* Setup mode */}

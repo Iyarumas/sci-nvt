@@ -42,6 +42,8 @@ export type FaxinaManualModo = 'padrao' | 'livre';
 
 export interface RadioMensalManual {
   modo?: RadioManualModo;
+  /** Veio de um PDF: o rádio foi copiado da escala, não gerado aqui. */
+  importada?: boolean;
   duracaoComunicanteInicial?: RadioComunicanteDuracao;
   comunicante?: PessoaReferenciaMensal;
   antesMeiaNoite?: PessoaReferenciaMensal[];

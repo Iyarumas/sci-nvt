@@ -5,6 +5,8 @@ const TABLE = 'bombeiros';
 const PUBLIC_COLUMNS = 'id, matricula, nome_completo, nome_guerra, cargo, equipe, turno, foto, cnh_categoria, cnh_validade, credencial_validade, tipo_sanguineo, data_desligamento, created_at, updated_at';
 /** Só o que serve para reconhecer a pessoa e montar o plantão. As fotos ficam no cadastro e são quase todo o peso dele. */
 const COLUNAS_SEM_FOTO = 'id, matricula, nome_completo, nome_guerra, email, cargo, equipe, turno, data_desligamento, created_at, updated_at';
+/** Para conferir quem pode exercer cada função (validarCursoParaFuncao). */
+const COLUNAS_CURSOS = 'cnh_categoria, cnh_validade, cve_validade, curso_chefe_equipe, curso_motorista_cci, curso_cve';
 const AUTORIZACAO_REGISTROS_DIARIOS_COLUMNS = 'id, matricula, nome_completo, nome_guerra, cargo, equipe, turno, foto, data_desligamento, autorizado_registros_diarios, autorizacao_registros_diarios_equipe, autorizacao_registros_diarios_status, autorizacao_registros_diarios_solicitado_por, autorizacao_registros_diarios_solicitado_em, autorizacao_registros_diarios_decidido_por, autorizacao_registros_diarios_decidido_em, created_at, updated_at';
 
 function getDb() {
@@ -156,9 +158,11 @@ export async function listarBombeirosPublico(params?: {
 }
 
 /** Cadastro inteiro (ativos e inativos) sem fotos nem dados pessoais: para telas que só precisam de nome, cargo e equipe. */
-export async function listarBombeirosSemFoto(): Promise<Bombeiro[]> {
+export async function listarBombeirosSemFoto(params?: { comCursos?: boolean }): Promise<Bombeiro[]> {
   const db = getDb();
-  const { data, error } = await db.from(TABLE).select(COLUNAS_SEM_FOTO).order('created_at', { ascending: false });
+  const { data, error } = await db.from(TABLE)
+    .select(params?.comCursos ? `${COLUNAS_SEM_FOTO}, ${COLUNAS_CURSOS}` : COLUNAS_SEM_FOTO)
+    .order('created_at', { ascending: false });
   if (error) handleSupabaseError(error);
   return (data || []).map(rowToBombeiroPublico);
 }

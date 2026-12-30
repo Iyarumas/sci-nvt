@@ -10,6 +10,34 @@ const queryCache = new Map<string, CachedQuery>();
 const pendingQueries = new Map<string, Promise<unknown>>();
 let cacheGeneration = 0;
 
+/**
+ * Gravar nestas tabelas não muda nenhuma outra: só as consultas delas são refeitas. Nas demais, qualquer
+ * gravação continua limpando tudo.
+ */
+const TABELAS_INDEPENDENTES = new Set(['ocorrencias_operacionais', 'conferencias']);
+const geracaoPorTabela = new Map<string, number>();
+
+function tabelaDoCaminho(path: string): string {
+  return path.match(/^\/data\/([^/]+)\//)?.[1] ?? '';
+}
+
+function geracaoDaConsulta(path: string): string {
+  return `${cacheGeneration}:${geracaoPorTabela.get(tabelaDoCaminho(path)) ?? 0}`;
+}
+
+function limparCacheAposGravar(path: string): void {
+  const tabela = tabelaDoCaminho(path);
+  if (!TABELAS_INDEPENDENTES.has(tabela)) {
+    cacheGeneration += 1;
+    queryCache.clear();
+    return;
+  }
+  geracaoPorTabela.set(tabela, (geracaoPorTabela.get(tabela) ?? 0) + 1);
+  for (const key of queryCache.keys()) {
+    if (key.startsWith(`/data/${tabela}/`)) queryCache.delete(key);
+  }
+}
+
 export const API_BASE_URL = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || DEFAULT_API_BASE_URL)
   .replace(/\/$/, '');
 
@@ -109,10 +137,7 @@ async function requestApi<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (invalidatesDataCache(path, init)) {
-    cacheGeneration += 1;
-    queryCache.clear();
-  }
+  if (invalidatesDataCache(path, init)) limparCacheAposGravar(path);
 
   // Validacoes operacionais precisam consultar a API mesmo com cache ou leitura em andamento.
   if (init.cache === 'no-store' || !isDataQuery(path, init) || typeof init.body !== 'string') {
@@ -128,10 +153,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   let pending = pendingQueries.get(key);
   if (!pending) {
-    const generationAtRequest = cacheGeneration;
+    const generationAtRequest = geracaoDaConsulta(path);
     pending = requestApi<unknown>(path, init)
       .then(value => {
-        if (generationAtRequest === cacheGeneration) {
+        if (generationAtRequest === geracaoDaConsulta(path)) {
           queryCache.set(key, { value, expiresAt: Date.now() + QUERY_CACHE_TTL_MS });
         }
         return value;

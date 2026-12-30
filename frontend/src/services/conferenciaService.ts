@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import type { Conferencia, ItemChecklist } from '../types/conferencia';
+import { expressaoDoPlantao, type FiltroPlantao } from '../utils/plantaoRegistros';
 
 const TABLE = 'conferencias';
 
@@ -62,12 +63,12 @@ function conferenciaToRow(data: Partial<Conferencia>): Record<string, unknown> {
   return row;
 }
 
-export async function listarConferencias(): Promise<Conferencia[]> {
+export async function listarConferencias(params?: Partial<FiltroPlantao>): Promise<Conferencia[]> {
   const db = getDb();
-  const { data, error } = await db
-    .from(TABLE)
-    .select('*')
-    .order('data_conferencia', { ascending: false });
+  let query = db.from(TABLE).select('*').order('data_conferencia', { ascending: false });
+  if (params?.equipe) query = query.eq('equipe', params.equipe);
+  if (params?.plantao) query = query.or(expressaoDoPlantao(params.plantao, 'data_conferencia', 'data_proxima_inspecao'));
+  const { data, error } = await query;
   if (error) handleSupabaseError(error);
   return (data || []).map(rowToConferencia);
 }

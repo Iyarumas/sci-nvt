@@ -19,6 +19,7 @@ import type { Bombeiro } from '../../types/bombeiro';
 import { formatarDataBR, hojeLocalISO } from '../../utils/datas';
 import { TEMPO_CRONOMETRO_ZERO, mascararTempoCronometro } from '../../utils/tempo';
 import { PageTour } from '../../components/ui/PageTour';
+import { usePessoasAuditoria } from '../../hooks/usePessoasAuditoria';
 import { resumoAuditoria } from '../../utils/auditoria';
 import {
   atualizarEnvioAssinatura,
@@ -229,6 +230,7 @@ export function TAF() {
   const currentName = user?.name || user?.username || '';
   const [registros, setRegistros] = useState<TreinamentoTAF[]>([]);
   const [bombeiros, setBombeiros] = useState<Bombeiro[]>([]);
+  const pessoasAuditoria = usePessoasAuditoria(bombeiros);
   const [search, setSearch] = useState('');
   const [filtroEquipe, setFiltroEquipe] = useState('');
   const [filtroAno, setFiltroAno] = useState(new Date().getFullYear().toString());
@@ -730,7 +732,7 @@ export function TAF() {
                       <p className="truncate text-sm font-bold text-graphite-900 dark:text-graphite-100">{String(r.numero).padStart(3,'0')}/{r.ano} · {r.equipe} · {r.tipoTaf}</p>
                     </div>
                     <p className="text-xs text-graphite-500 dark:text-graphite-400 truncate">{fmt(r.data)} {r.hora && `às ${r.hora}`} · {r.turno}</p>
-                    <p className="text-xs text-graphite-500 dark:text-graphite-400 truncate">{resumoAuditoria(r, bombeiros)}</p>
+                    <p className="text-xs text-graphite-500 dark:text-graphite-400 truncate">{resumoAuditoria(r, pessoasAuditoria)}</p>
                   </div>
                 </button>
                 <div className="flex shrink-0 items-center gap-2 self-center">

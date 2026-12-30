@@ -3,8 +3,7 @@ import { CheckCircle, ChevronDown, ChevronUp, Download, Eye, Pencil, Trash2 } fr
 import type { ReaRegistro } from '../../types/rea';
 import { valorComUnidadeRea } from '../../types/rea';
 import { formatarDataBR } from '../../utils/datas';
-import { resumoAuditoria } from '../../utils/auditoria';
-import type { Bombeiro } from '../../types/bombeiro';
+import { resumoAuditoria, type PessoaAuditoria } from '../../utils/auditoria';
 
 function fmtDate(value?: string): string {
   return formatarDataBR(value);
@@ -28,7 +27,7 @@ export function ReaCard({
   downloading: boolean;
   processing: boolean;
   approving: boolean;
-  auditoriaPessoas: Bombeiro[];
+  auditoriaPessoas: PessoaAuditoria[];
   onEdit: () => void;
   onDelete: () => void;
   onPreview: () => void;

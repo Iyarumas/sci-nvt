@@ -178,6 +178,12 @@ Service: `frontend/src/services/auditoriaService.ts` (HTTP autenticado com `apiF
 
 ---
 
+### listarBombeirosSemFoto
+
+✅ OK — cadastro inteiro (ativos e inativos) sem `foto` nem dados pessoais. As fotos são quase todo o peso da tabela: telas que só precisam de nome, cargo e equipe (ocorrências, inspeções, solicitações, início e fim de plantão) usam esta, não `listarBombeiros`.
+
+---
+
 ### listarBombeirosPublico
 
 **Método HTTP:** GET
@@ -1594,6 +1600,8 @@ GET com joins: busca `document` + `document_fields` + `document_signers` em para
 ---
 
 ### listarConferencias / criarConferencia / atualizarConferencia / excluirConferencia
+
+`listarConferencias` e `listarOcorrencias` aceitam o filtro de `filtroDoPlantao(equipe, data)`: só os registros daquele plantão, sem ler outros dias. É o que a central usa; ela também não lê o cadastro dos bombeiros nas telas de lançamento. Gravar em `conferencias` ou `ocorrencias_operacionais` limpa só o cache da própria tabela no `apiClient`.
 
 ✅ OK
 

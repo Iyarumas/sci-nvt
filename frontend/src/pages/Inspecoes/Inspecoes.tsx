@@ -4,14 +4,15 @@ import { PageContainer } from '../../components/layout/PageContainer';
 import { PageTitle } from '../../components/layout/PageTitle';
 import { useContextoOperacional } from '../../hooks/useContextoOperacional';
 import { atualizarConferencia, criarConferencia, excluirConferencia, listarConferencias } from '../../services/conferenciaService';
-import { listarBombeiros } from '../../services/bombeiroService';
+import { listarBombeirosSemFoto } from '../../services/bombeiroService';
+import { usePessoasAuditoria } from '../../hooks/usePessoasAuditoria';
 import type { Conferencia } from '../../types/conferencia';
 import type { Bombeiro, Equipe } from '../../types/bombeiro';
 import { EQUIPE_OPTIONS } from '../../types/bombeiro';
 import { dataLocalISO, formatarDataBR, formatarDataHoraBR, hojeLocalISO, parseDataLocalISO } from '../../utils/datas';
 import { PageTour } from '../../components/ui/PageTour';
 import { PrePreenchimentoSelect } from '../../components/ui/PrePreenchimentoSelect';
-import { dataDoPlantaoAtual, dataPlantaoDoRegistro, dataTurnoCorrigida, registroNoPlantao } from '../../utils/plantaoRegistros';
+import { dataDoPlantaoAtual, dataPlantaoDoRegistro, dataTurnoCorrigida, filtroDoPlantao, registroNoPlantao } from '../../utils/plantaoRegistros';
 import { resumoAuditoria } from '../../utils/auditoria';
 
 const EQUIPES_INSPECAO = EQUIPE_OPTIONS.filter(eq => eq !== 'Ferista' && eq !== 'Embaixador');
@@ -78,6 +79,7 @@ export function Inspecoes() {
 
   const [registros, setRegistros] = useState<any[]>([]);
   const [bombeiros, setBombeiros] = useState<Bombeiro[]>([]);
+  const pessoasAuditoria = usePessoasAuditoria(bombeiros);
   const [filtroEquipe, setFiltroEquipe] = useState<Equipe | ''>('');
   const [filterMode, setFilterMode] = useState<'mes-ano' | 'periodo'>('mes-ano');
   const [filtroMes, setFiltroMes] = useState((new Date().getMonth() + 1).toString());
@@ -86,7 +88,7 @@ export function Inspecoes() {
   const [dataFinal, setDataFinal] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  useEffect(() => { carregar(); }, []);
+  useEffect(() => { carregar(); }, [ehCentral, equipeEfetiva, dataPlantaoCentral]);
 
   useEffect(() => {
     if (!canManageGlobal && equipeEfetiva) setEquipe(equipeEfetiva);
@@ -99,7 +101,11 @@ export function Inspecoes() {
   }, [turnoManual, equipe, equipeEfetiva, data, hora]);
 
   async function carregar() {
-    const [c, b] = await Promise.all([listarConferencias(), listarBombeiros()]);
+    const [c, b] = await Promise.all([
+      listarConferencias(ehCentral ? filtroDoPlantao(equipeEfetiva as string, dataPlantaoCentral) : undefined),
+      // A central só precisa do nome da conta que lançou: não lê o cadastro dos bombeiros.
+      ehCentral ? [] : listarBombeirosSemFoto(),
+    ]);
     setRegistros(c.filter(r => r.tipo === 'Inspeção Operacional'));
     setBombeiros(b);
   }
@@ -170,7 +176,7 @@ export function Inspecoes() {
           itemLocalizacao: '',
           dataConferencia: dataHora,
           inspetorUsername: user.username || '',
-          inspetorNomeGuerra: user.username || '',
+          inspetorNomeGuerra: user.name || user.username || '',
           inspetorCargo: '',
           equipe: equipeAlvo as Equipe,
           itens: [],
@@ -390,7 +396,7 @@ export function Inspecoes() {
                         {r.dataConferencia ? formatarDataBR(r.dataConferencia) + ' às ' + new Date(r.dataConferencia).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '-'}
                         {r.dataProximaInspecao && <> {' · '}Turno {formatarDataBR(r.dataProximaInspecao)}</>}
                       </p>
-                      <p className="mt-1 text-xs text-graphite-500 dark:text-graphite-400">{resumoAuditoria(r, bombeiros)}</p>
+                      <p className="mt-1 text-xs text-graphite-500 dark:text-graphite-400">{resumoAuditoria(r, pessoasAuditoria)}</p>
                     </div>
                     {expandedId === r.id ? <ChevronUp className="h-4 w-4 text-graphite-400" /> : <ChevronDown className="h-4 w-4 text-graphite-400" />}
                   </button>
@@ -398,7 +404,7 @@ export function Inspecoes() {
                     <div className="border-t border-graphite-200 px-5 py-4 dark:border-border-dark">
                       <p className="whitespace-pre-wrap text-sm text-graphite-700 dark:text-graphite-300">{r.observacoes || 'Sem descrição'}</p>
                       <div className="mt-3 flex flex-wrap gap-3 text-xs text-graphite-500">
-                        <span className="rounded-full bg-graphite-100 px-2 py-0.5 dark:bg-surface-hover dark:text-graphite-400">{resumoAuditoria(r, bombeiros)}</span>
+                        <span className="rounded-full bg-graphite-100 px-2 py-0.5 dark:bg-surface-hover dark:text-graphite-400">{resumoAuditoria(r, pessoasAuditoria)}</span>
                         {r.dataConferencia && <span className="rounded-full bg-graphite-100 px-2 py-0.5 dark:bg-surface-hover dark:text-graphite-400">{formatarDataHoraBR(r.dataConferencia)}</span>}
                       </div>
                       {podeGerenciar(r) && (

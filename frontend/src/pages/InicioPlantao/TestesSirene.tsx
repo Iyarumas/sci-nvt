@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, CheckCircle2, Clock, Loader2, X } from 'lucide-react';
 import { listarOcorrencias } from '../../services/ocorrenciaService';
 import type { Ocorrencia } from '../../types/ocorrencia';
+import { filtroDoPlantao } from '../../utils/plantaoRegistros';
 import {
   estadoTesteSirene,
   salvarTesteSirene,
@@ -37,7 +38,7 @@ export function TestesSirene({ equipe, dataPlantao, usuario, somentePendentes = 
 
   const carregar = useCallback(async () => {
     if (!equipe || !dataPlantao) return;
-    const ocorrencias = await listarOcorrencias().catch(() => [] as Ocorrencia[]);
+    const ocorrencias = await listarOcorrencias(filtroDoPlantao(equipe, dataPlantao)).catch(() => [] as Ocorrencia[]);
     const novos = {
       apoc: estadoTesteSirene(ocorrencias, 'apoc', equipe, dataPlantao),
       twr: estadoTesteSirene(ocorrencias, 'twr', equipe, dataPlantao),

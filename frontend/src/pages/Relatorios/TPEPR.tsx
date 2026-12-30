@@ -50,6 +50,7 @@ import {
 import type { TPEPRInput, TPEPRParticipante, TreinamentoTPEPR } from '../../types/tpepr';
 import { TEMPO_CRONOMETRO_ZERO } from '../../utils/tempo';
 import { PageTour } from '../../components/ui/PageTour';
+import { usePessoasAuditoria } from '../../hooks/usePessoasAuditoria';
 import { resumoAuditoria } from '../../utils/auditoria';
 import {
   atualizarEnvioAssinatura,
@@ -180,6 +181,7 @@ export function TPEPR() {
 
   const [registros, setRegistros] = useState<TreinamentoTPEPR[]>([]);
   const [bombeiros, setBombeiros] = useState<Bombeiro[]>([]);
+  const pessoasAuditoria = usePessoasAuditoria(bombeiros);
   const [opcoesParticipantes, setOpcoesParticipantes] = useState<Bombeiro[]>([]);
   const [search, setSearch] = useState('');
   const [filtroEquipe, setFiltroEquipe] = useState('');
@@ -871,7 +873,7 @@ export function TPEPR() {
                         <p className="truncate text-xs text-graphite-500 dark:text-graphite-400">
                           {fmtData(registro.data)} {registro.hora && `as ${registro.hora}`} - {registro.turno || '-'} - Chefe: {registro.chefeEquipe || '-'}
                         </p>
-                        <p className="truncate text-xs text-graphite-500 dark:text-graphite-400">{resumoAuditoria(registro, bombeiros)}</p>
+                        <p className="truncate text-xs text-graphite-500 dark:text-graphite-400">{resumoAuditoria(registro, pessoasAuditoria)}</p>
                       </div>
                     </button>
                     <div className="flex shrink-0 items-center gap-2 self-center">

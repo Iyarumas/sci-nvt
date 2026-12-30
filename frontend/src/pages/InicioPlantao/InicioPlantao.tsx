@@ -4,7 +4,7 @@ import { PageContainer } from '../../components/layout/PageContainer';
 import { PageTitle } from '../../components/layout/PageTitle';
 import { useContextoOperacional } from '../../hooks/useContextoOperacional';
 import { listarAPOCs } from '../../services/apocService';
-import { listarBombeiros } from '../../services/bombeiroService';
+import { listarBombeirosSemFoto } from '../../services/bombeiroService';
 import { listarFeriasGozo } from '../../services/feriasService';
 import { obterInicioPlantao, obterInicioPlantaoAnterior, salvarInicioPlantao } from '../../services/inicioPlantaoService';
 import { listarSubstituicoesTemporarias } from '../../services/substituicaoTemporariaService';
@@ -308,7 +308,7 @@ export default function InicioPlantao() {
 
   useEffect(() => {
     listarAPOCs().then(setApocs).catch(() => setApocs([]));
-    listarBombeiros().then(lista => setBombeirosAtivos(lista.filter(b => !b.dataDesligamento))).catch(() => setBombeirosAtivos([]));
+    listarBombeirosSemFoto().then(lista => setBombeirosAtivos(lista.filter(b => !b.dataDesligamento))).catch(() => setBombeirosAtivos([]));
   }, []);
 
   // Carrega o que já foi salvo; se ainda não existe, monta a partir da escala e do plantão anterior.
@@ -334,7 +334,7 @@ export default function InicioPlantao() {
         const [anterior, gozos, bombeiros, substituicoes, completas, vigencias, trocaFills] = await Promise.all([
           obterInicioPlantaoAnterior(data).catch(() => null),
           listarFeriasGozo({ equipe }).catch(() => [] as FeriasGozo[]),
-          listarBombeiros().catch(() => [] as Bombeiro[]),
+          listarBombeirosSemFoto().catch(() => [] as Bombeiro[]),
           listarSubstituicoesTemporarias().catch(() => [] as SubstituicaoTemporaria[]),
           listarCompletas().catch(() => [] as EscalaMensalCompleta[]),
           listarVigencias({ ativa: true }).catch(() => [] as VigenciaSubstituicao[]),

@@ -41,7 +41,8 @@ import { formatarDataBR, hojeLocalISO } from '../../utils/datas';
 import { dataDoPlantaoAtual, dataPlantaoDoRegistro } from '../../utils/plantaoRegistros';
 import { montarOpcoesEfetivoOperacional } from '../../utils/efetivoOperacional';
 import { PageTour } from '../../components/ui/PageTour';
-import { resumoAuditoria } from '../../utils/auditoria';
+import { usePessoasAuditoria } from '../../hooks/usePessoasAuditoria';
+import { resumoAuditoria, type PessoaAuditoria } from '../../utils/auditoria';
 
 const BONA_ULTIMO_NUMERO_LEGADO = 63;
 
@@ -931,7 +932,7 @@ function OcorrenciaCard({
   canDeleteApproved: boolean;
   processingPdf: boolean;
   approving: boolean;
-  auditoriaPessoas: Bombeiro[];
+  auditoriaPessoas: PessoaAuditoria[];
   onView: () => void;
   onPreviewDocument: () => void;
   onPrintDocument: () => void;
@@ -1141,6 +1142,7 @@ export function Ocorrencias() {
   const [ocorrencias, setOcorrencias] = useState<Ocorrencia[]>([]);
   const [reas, setReas] = useState<ReaRegistro[]>([]);
   const [bombeiros, setBombeiros] = useState<Bombeiro[]>([]);
+  const pessoasAuditoria = usePessoasAuditoria(bombeiros);
   const [mode, setMode] = useState<'list' | 'form' | 'view'>('list');
   const [editando, setEditando] = useState<Ocorrencia | null>(null);
   const [editandoRea, setEditandoRea] = useState<ReaRegistro | null>(null);
@@ -1741,7 +1743,7 @@ export function Ocorrencias() {
               canDeleteApproved={isAdminSistema}
               processingPdf={processingBonaPdfId === doc.item.id}
               approving={approvingBonaId === doc.item.id}
-              auditoriaPessoas={bombeiros}
+              auditoriaPessoas={pessoasAuditoria}
               onView={() => { setVisualizando(doc.item); setMode('view'); }}
               onPreviewDocument={() => handlePreviewBona(doc.item)}
               onDownloadDocument={() => handleDownloadBona(doc.item)}
@@ -1763,7 +1765,7 @@ export function Ocorrencias() {
               downloading={downloadingReaId === doc.item.id}
               processing={processingBonaPdfId === doc.item.id}
               approving={approvingBonaId === doc.item.id}
-              auditoriaPessoas={bombeiros}
+              auditoriaPessoas={pessoasAuditoria}
               onEdit={() => openReaForm(doc.item)}
               onDelete={() => setConfirmDeleteRea(doc.item.id)}
               onPreview={() => handlePreviewRea(doc.item.id)}

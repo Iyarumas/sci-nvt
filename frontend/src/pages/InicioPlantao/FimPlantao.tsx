@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardCheck, Plus, RefreshCw, Trash2, X } from 'lucide-react';
-import { listarBombeiros } from '../../services/bombeiroService';
+import { listarBombeirosSemFoto } from '../../services/bombeiroService';
 import { listarFeriasGozo } from '../../services/feriasService';
 import { listarSubstituicoesTemporarias } from '../../services/substituicaoTemporariaService';
 import { listarTrocasServicoAssinadas } from '../../services/efetivoOperacionalService';
@@ -46,6 +46,7 @@ import {
   dataDoPlantaoAtual,
   ordemNoPlantao,
   type MovimentacaoAutomatica,
+  filtroDoPlantao,
 } from '../../utils/plantaoRegistros';
 import { cardPlantao as card, PainelMensagemPlantao, tituloCardPlantao as tituloCard } from './PainelMensagemPlantao';
 
@@ -75,7 +76,7 @@ interface PessoasDoDia {
 
 async function carregarPessoasDoDia(equipe: string, data: string): Promise<PessoasDoDia> {
   const [bombeiros, gozos, substituicoes, completas, vigencias, trocaFills] = await Promise.all([
-    listarBombeiros().catch(() => [] as Bombeiro[]),
+    listarBombeirosSemFoto().catch(() => [] as Bombeiro[]),
     listarFeriasGozo({ equipe }).catch(() => []),
     listarSubstituicoesTemporarias().catch(() => []),
     listarCompletas().catch(() => [] as EscalaMensalCompleta[]),
@@ -211,7 +212,7 @@ export default function FimPlantao() {
           listarCompletas().catch(() => [] as EscalaMensalCompleta[]),
           obterInicioPlantao(data, equipe).catch(() => null),
           obterFimPlantaoAnterior(data).catch(() => null),
-          listarOcorrencias().catch(() => [] as Ocorrencia[]),
+          listarOcorrencias(filtroDoPlantao(equipe, data)).catch(() => [] as Ocorrencia[]),
         ]);
         if (cancelado) return;
         // Rádio: a escala que o comunicante lançou em LRO/Ocorrências; sem ela, a escala mensal.
@@ -276,7 +277,7 @@ export default function FimPlantao() {
   useEffect(() => {
     if (!equipe || !data) return;
     let cancelado = false;
-    Promise.all([listarOcorrencias().catch(() => [] as Ocorrencia[]), listarConferencias().catch(() => [] as Conferencia[])])
+    Promise.all([listarOcorrencias(filtroDoPlantao(equipe, data)).catch(() => [] as Ocorrencia[]), listarConferencias(filtroDoPlantao(equipe, data)).catch(() => [] as Conferencia[])])
       .then(([ocorrencias, conferencias]) => {
         if (cancelado) return;
         setAutomaticas(movimentacoesDoPlantao({ ocorrencias, conferencias, equipe, dataPlantao: data }));
@@ -312,7 +313,7 @@ export default function FimPlantao() {
       const lancados = await lancarTestesPendentesComoNaoHouve(equipe, data, user?.username || '');
       if (lancados.length) {
         // Recalcula com os testes "Não houve" que acabaram de virar ocorrência.
-        const [ocorrencias, conferencias] = await Promise.all([listarOcorrencias(), listarConferencias().catch(() => [] as Conferencia[])]);
+        const [ocorrencias, conferencias] = await Promise.all([listarOcorrencias(filtroDoPlantao(equipe, data)), listarConferencias(filtroDoPlantao(equipe, data)).catch(() => [] as Conferencia[])]);
         const novas = movimentacoesDoPlantao({ ocorrencias, conferencias, equipe, dataPlantao: data });
         setAutomaticas(novas);
         mensagemFinal = montarMensagemFimPlantao(data, equipe, dados,

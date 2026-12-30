@@ -23,6 +23,7 @@ import { formatarDataBR, hojeLocalISO } from '../../utils/datas';
 import { montarOpcoesEfetivoOperacional } from '../../utils/efetivoOperacional';
 import { imprimirPdfBlob } from '../../utils/pdfPrint';
 import { PageTour } from '../../components/ui/PageTour';
+import { usePessoasAuditoria } from '../../hooks/usePessoasAuditoria';
 import { resumoAuditoria } from '../../utils/auditoria';
 import type { Bombeiro } from '../../types/bombeiro';
 import {
@@ -118,6 +119,7 @@ export default function TempoResposta() {
   const currentName = user?.name || user?.username || '';
   const [treinos, setTreinos] = useState<TreinamentoTempoResposta[]>([]);
   const [bombeiros, setBombeiros] = useState<Bombeiro[]>([]);
+  const pessoasAuditoria = usePessoasAuditoria(bombeiros);
   const [opcoesParticipantes, setOpcoesParticipantes] = useState<AtivoItem[]>([]);
   const [search, setSearch] = useState('');
   const [filtroEquipe, setFiltroEquipe] = useState('');
@@ -811,7 +813,7 @@ export default function TempoResposta() {
                         <p className="truncate text-xs text-graphite-500 dark:text-graphite-400">
                           {fmt(t.data)} {t.hora && `às ${t.hora}`} - {t.local || 'Sem local'} - Chefe: {t.chefeEquipe || '-'}
                         </p>
-                        <p className="truncate text-xs text-graphite-500 dark:text-graphite-400">{resumoAuditoria(t, bombeiros)}</p>
+                        <p className="truncate text-xs text-graphite-500 dark:text-graphite-400">{resumoAuditoria(t, pessoasAuditoria)}</p>
                       </div>
                     </button>
                     <div className="flex shrink-0 items-center gap-2 self-center">

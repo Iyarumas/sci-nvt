@@ -6,7 +6,7 @@ import { PageContainer } from '../../components/layout/PageContainer';
 import { PageTitle } from '../../components/layout/PageTitle';
 import { useContextoOperacional } from '../../hooks/useContextoOperacional';
 import { listarOcorrencias, criarOcorrencia, atualizarOcorrencia, excluirOcorrencia } from '../../services/ocorrenciaService';
-import { listarBombeiros } from '../../services/bombeiroService';
+import { listarBombeirosSemFoto } from '../../services/bombeiroService';
 import { listarUsuarios } from '../../services/usuarioService';
 import type { Usuario } from '../../services/usuarioService';
 import { STATUS_OCORRENCIA, EQUIPES } from '../../types/ocorrencia';
@@ -14,7 +14,7 @@ import type { Ocorrencia } from '../../types/ocorrencia';
 import type { Bombeiro } from '../../types/bombeiro';
 import { formatarDataBR, hojeLocalISO } from '../../utils/datas';
 import { PageTour } from '../../components/ui/PageTour';
-import { dataDoPlantaoAtual, dataPlantaoDoRegistro, dataTurnoCorrigida, registroNoPlantao } from '../../utils/plantaoRegistros';
+import { dataDoPlantaoAtual, dataPlantaoDoRegistro, dataTurnoCorrigida, filtroDoPlantao, registroNoPlantao } from '../../utils/plantaoRegistros';
 import { montarPessoasAuditoria, resumoAuditoria } from '../../utils/auditoria';
 import type { PessoaAuditoria } from '../../utils/auditoria';
 import { PrePreenchimentoSelect } from '../../components/ui/PrePreenchimentoSelect';
@@ -98,12 +98,14 @@ function OcorrenciaForm({
   ocorrencia,
   userEquipe,
   canManageGlobal,
+  salvando,
   onSave,
   onCancel,
 }: {
   ocorrencia?: Ocorrencia;
   userEquipe: string;
   canManageGlobal: boolean;
+  salvando: boolean;
   onSave: (data: Omit<Ocorrencia, 'id' | 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>) => void;
   onCancel: () => void;
 }) {
@@ -193,9 +195,9 @@ function OcorrenciaForm({
 
         <div className="flex justify-end gap-3 border-t border-graphite-200/60 px-6 py-4 dark:border-border-dark">
           <button onClick={onCancel} className="rounded-xl border border-graphite-300/60 bg-white/80 px-5 py-2.5 text-sm font-medium text-graphite-700 transition-colors hover:bg-graphite-50 dark:border-border-dark dark:bg-surface-card/80 dark:text-graphite-200 dark:hover:bg-surface-hover">Cancelar</button>
-          <button onClick={() => onSave(form)} disabled={!form.data || !form.local || !form.hora || !form.equipe || !form.titulo.trim() || !form.descricao.trim()}
+          <button onClick={() => onSave(form)} disabled={salvando || !form.data || !form.local || !form.hora || !form.equipe || !form.titulo.trim() || !form.descricao.trim()}
             className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-aviation-600 to-aviation-700 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-aviation-500/20 transition-all hover:shadow-xl hover:from-aviation-500 hover:to-aviation-600 disabled:opacity-50 disabled:cursor-not-allowed">
-            <Save className="h-4 w-4" /> Salvar
+            <Save className="h-4 w-4" /> {salvando ? 'Salvando...' : 'Salvar'}
           </button>
         </div>
       </div>
@@ -327,6 +329,7 @@ export function LROOcorrencias() {
   const [mode, setMode] = useState<'list' | 'form' | 'view'>('list');
   const [editando, setEditando] = useState<Ocorrencia | null>(null);
   const [visualizando, setVisualizando] = useState<Ocorrencia | null>(null);
+  const [salvando, setSalvando] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const [filtroAno, setFiltroAno] = useState(new Date().getFullYear().toString());
@@ -340,15 +343,16 @@ export function LROOcorrencias() {
 
   async function carregar() {
     const [registros, bombeirosAtivos, usuariosCadastrados] = await Promise.all([
-      listarOcorrencias(),
-      listarBombeiros(),
+      listarOcorrencias(ehCentral ? filtroDoPlantao(equipeEfetiva as string, dataPlantaoCentral) : undefined),
+      // A central só precisa do nome da conta que lançou: não lê o cadastro dos bombeiros.
+      ehCentral ? [] : listarBombeirosSemFoto(),
       listarUsuarios().catch(() => []),
     ]);
     setOcorrencias(registros.filter(ocorrenciaPertenceAoLRO));
     setBombeiros(bombeirosAtivos);
     setUsuarios(usuariosCadastrados);
   }
-  useEffect(() => { carregar(); }, []);
+  useEffect(() => { carregar(); }, [ehCentral, equipeEfetiva, dataPlantaoCentral]);
 
   const auditoriaPessoas = useMemo<PessoaAuditoria[]>(
     () => montarPessoasAuditoria(bombeiros, usuarios),
@@ -399,14 +403,21 @@ export function LROOcorrencias() {
     }
     const equipeAlvo = canEscolherEquipe ? data.equipe : equipePadrao || data.equipe;
     const payload = { ...data, equipe: equipeAlvo as string, numero: '' };
-    if (editando && editando.id) {
-      await atualizarOcorrencia(editando.id, { ...payload, updatedBy: username });
-    } else {
-      await criarOcorrencia({ ...payload, createdBy: username });
+    setSalvando(true);
+    try {
+      if (editando && editando.id) {
+        await atualizarOcorrencia(editando.id, { ...payload, updatedBy: username });
+      } else {
+        await criarOcorrencia({ ...payload, createdBy: username });
+      }
+      carregar();
+      setEditando(null);
+      setMode('list');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Não foi possível salvar a ocorrência.');
+    } finally {
+      setSalvando(false);
     }
-    carregar();
-    setEditando(null);
-    setMode('list');
   }
 
   async function handleDelete(id: string) {
@@ -451,6 +462,7 @@ export function LROOcorrencias() {
           ocorrencia={editando || undefined}
           userEquipe={equipePadrao || ''}
           canManageGlobal={canEscolherEquipe}
+          salvando={salvando}
           onSave={handleSave}
           onCancel={() => { setMode('list'); setEditando(null); }}
         />

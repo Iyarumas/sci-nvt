@@ -1,7 +1,7 @@
 import { atualizarOcorrencia, criarOcorrencia, listarOcorrencias } from '../services/ocorrenciaService';
 import type { Ocorrencia } from '../types/ocorrencia';
 import { dataSaidaPlantao, horarioPlantaoPorEquipe } from './equipes';
-import { registroNoPlantao } from './plantaoRegistros';
+import { filtroDoPlantao, registroNoPlantao } from './plantaoRegistros';
 
 /**
  * Testes de sirene do plantão (APOC ao assumir, TWR perto do fim). Cada teste vira UMA ocorrência do
@@ -115,7 +115,7 @@ export async function salvarTesteSirene(params: {
 
 /** No fim de plantão: o teste que ninguém lançou vale como "Não houve". Devolve os que foram lançados agora. */
 export async function lancarTestesPendentesComoNaoHouve(equipe: string, dataPlantao: string, usuario: string): Promise<TipoTesteSirene[]> {
-  const ocorrencias = await listarOcorrencias().catch(() => [] as Ocorrencia[]);
+  const ocorrencias = await listarOcorrencias(filtroDoPlantao(equipe, dataPlantao)).catch(() => [] as Ocorrencia[]);
   const lancados: TipoTesteSirene[] = [];
   for (const tipo of ['apoc', 'twr'] as const) {
     if (acharTesteSirene(ocorrencias, tipo, equipe, dataPlantao)) continue;

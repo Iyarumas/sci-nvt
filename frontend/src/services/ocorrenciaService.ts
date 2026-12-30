@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { criarBonaDadosVazios } from '../types/ocorrencia';
 import type { BonaBombeiro, BonaDados, Ocorrencia } from '../types/ocorrencia';
+import { expressaoDoPlantao, type FiltroPlantao } from '../utils/plantaoRegistros';
 
 const TABLE = 'ocorrencias_operacionais';
 
@@ -147,6 +148,7 @@ export async function listarOcorrencias(params?: {
   equipe?: string;
   categoria?: string;
   numeroPrefixo?: string;
+  plantao?: FiltroPlantao['plantao'];
 }): Promise<Ocorrencia[]> {
   const db = getDb();
   let query = db.from(TABLE).select('*');
@@ -154,6 +156,7 @@ export async function listarOcorrencias(params?: {
   if (params?.dataGte) query = query.gte('data', params.dataGte);
   if (params?.dataLte) query = query.lte('data', params.dataLte);
   if (params?.equipe) query = query.eq('equipe', params.equipe);
+  if (params?.plantao) query = query.or(expressaoDoPlantao(params.plantao, 'data', 'local'));
   if (params?.categoria) query = query.eq('categoria', params.categoria);
   if (params?.numeroPrefixo) query = query.like('numero', params.numeroPrefixo + '%');
   const { data, error } = await query;

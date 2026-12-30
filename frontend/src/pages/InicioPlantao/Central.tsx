@@ -10,7 +10,7 @@ import { listarOcorrencias } from '../../services/ocorrenciaService';
 import type { Conferencia } from '../../types/conferencia';
 import type { Ocorrencia } from '../../types/ocorrencia';
 import { horarioPlantaoPorEquipe } from '../../utils/equipes';
-import { dataDoPlantaoAtual, movimentacoesDoPlantao } from '../../utils/plantaoRegistros';
+import { dataDoPlantaoAtual, filtroDoPlantao, movimentacoesDoPlantao } from '../../utils/plantaoRegistros';
 import { TestesSirene } from './TestesSirene';
 
 interface Situacao {
@@ -44,8 +44,8 @@ export default function Central() {
     Promise.all([
       obterInicioPlantao(dataPlantao, equipe).catch(() => null),
       obterFimPlantao(dataPlantao, equipe).catch(() => null),
-      listarOcorrencias().catch(() => [] as Ocorrencia[]),
-      listarConferencias().catch(() => [] as Conferencia[]),
+      listarOcorrencias(filtroDoPlantao(equipe, dataPlantao)).catch(() => [] as Ocorrencia[]),
+      listarConferencias(filtroDoPlantao(equipe, dataPlantao)).catch(() => [] as Conferencia[]),
     ]).then(([inicio, fim, ocorrencias, conferencias]) => {
       if (cancelado) return;
       const movimentacoes = movimentacoesDoPlantao({ ocorrencias, conferencias, equipe, dataPlantao });

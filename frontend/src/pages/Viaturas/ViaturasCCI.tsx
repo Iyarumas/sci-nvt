@@ -9,6 +9,8 @@ import type { Viatura, ViaturaPane, StatusViatura } from '../../types/viatura';
 import { STATUS_VIATURA_OPTIONS } from '../../types/viatura';
 import { formatarDataBR, formatarDataHoraBR } from '../../utils/datas';
 import { PageTour } from '../../components/ui/PageTour';
+import { usePessoasAuditoria } from '../../hooks/usePessoasAuditoria';
+import { formatarUsuarioAuditoria } from '../../utils/auditoria';
 
 function statusColor(s: StatusViatura) {
   return STATUS_VIATURA_OPTIONS.find(o => o.value === s)?.color || '';
@@ -61,6 +63,8 @@ function fmtDataHora(d: string) {
 export function ViaturasCCI() {
   const { user } = useAuth();
   const username = user?.username || '';
+  const pessoasAuditoria = usePessoasAuditoria();
+  const nomeDe = (login: string) => formatarUsuarioAuditoria(login, pessoasAuditoria);
 
   const [viaturas, setViaturas] = useState<Viatura[]>([]);
   const [viaturaId, setViaturaId] = useState('');
@@ -291,7 +295,7 @@ export function ViaturasCCI() {
                           <div className="flex items-center gap-2">
                             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900/30 dark:text-red-400">ATIVA</span>
                             <span className="text-[10px] text-graphite-500 dark:text-graphite-400">{fmtDataHora(p.dataRegistro)}</span>
-                            {p.registradoPor && <span className="text-[10px] text-graphite-400">· por {p.registradoPor}</span>}
+                            {p.registradoPor && <span className="text-[10px] text-graphite-400">· por {nomeDe(p.registradoPor)}</span>}
                           </div>
                           <p className="mt-1 text-sm text-graphite-800 dark:text-graphite-200 whitespace-pre-wrap">{p.descricao}</p>
                         </div>
@@ -366,10 +370,10 @@ export function ViaturasCCI() {
                         </button>
                       </div>
                       <div className="mt-1.5 space-y-0.5 text-[11px] text-graphite-500 dark:text-graphite-400">
-                        <p><strong className="text-graphite-600 dark:text-graphite-300">Relato:</strong> {fmtData(p.dataRegistro)} {p.registradoPor ? `por ${p.registradoPor}` : ''}</p>
+                        <p><strong className="text-graphite-600 dark:text-graphite-300">Relato:</strong> {fmtData(p.dataRegistro)} {p.registradoPor ? `por ${nomeDe(p.registradoPor)}` : ''}</p>
                         <p>
                           <strong className="text-green-600 dark:text-green-400">Conserto:</strong> {fmtData(p.resolvidaEm || '')}
-                          {p.resolvidaPor ? ` por ${p.resolvidaPor}` : ''}
+                          {p.resolvidaPor ? ` por ${nomeDe(p.resolvidaPor)}` : ''}
                         </p>
                       </div>
                       {p.relatoConserto && (

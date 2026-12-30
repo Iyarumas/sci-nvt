@@ -67,6 +67,25 @@ export function registroNoPlantao(params: {
   return !hora || (hora >= horario.horarioInicio && hora < horario.horarioTermino);
 }
 
+/**
+ * Filtro para buscar no servidor só os registros do plantão, sem ler outros dias: os acontecidos no dia do
+ * plantão (na equipe da noite, também na madrugada seguinte) ou marcados com a data do turno dele.
+ * Quem dá a palavra final sobre a hora continua sendo registroNoPlantao.
+ */
+export function filtroDoPlantao(equipe: string, dataPlantao: string): FiltroPlantao {
+  return { equipe, plantao: { dataTurno: dataPlantao, dias: [...new Set([dataPlantao, dataSaidaPlantao(equipe, dataPlantao)])] } };
+}
+
+export interface FiltroPlantao {
+  equipe: string;
+  plantao: { dataTurno: string; dias: string[] };
+}
+
+/** Expressão "ou" do servidor para o filtro do plantão, com as colunas de data e de data do turno da tabela. */
+export function expressaoDoPlantao(plantao: FiltroPlantao['plantao'], colunaData: string, colunaTurno: string): string {
+  return [...plantao.dias.map(dia => `${colunaData}.like.${dia}%`), `${colunaTurno}.like.${plantao.dataTurno}%`].join(',');
+}
+
 /** Minutos desde o início do plantão: quem é da noite vê 19:00…23:59 antes de 00:00…06:59. */
 export function ordemNoPlantao(hora: string, equipe: string): number {
   const m = horaCurta(hora).match(/^(\d{2}):(\d{2})$/);

@@ -12,6 +12,8 @@ export interface TextoPdf {
   y: number;
   largura: number;
   altura: number;
+  /** Página do PDF, a partir de 1. */
+  pagina?: number;
 }
 
 export type VagaEscala = 'crs.BaMc' | 'crs.BaLr' | 'crs.Ba2-1' | 'crs.Ba2-2' | 'cciF2.BaMc' | 'cciF2.BaCe' | 'cciF2.Ba2' | 'cciF3.BaMc' | 'cciF3.Ba2-1' | 'cciF3.Ba2-2';

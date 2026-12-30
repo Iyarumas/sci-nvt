@@ -61,3 +61,23 @@ export function salvarPermissoes(funcoes: MudancaFuncao[], usuarios: MudancaUsua
 export function minhasPermissoes(): Promise<{ acessoTotal: boolean; funcao: string | null; equipe: string | null; acoes: Record<string, Alcance> }> {
   return apiFetch('/permissoes/minhas', { cache: 'no-store' });
 }
+
+/* DDS: fora da grade, porque nela todo administrador tem acesso total. Só o desenvolvedor libera. */
+
+export interface UsuarioDds { id: string; nome: string; username: string; papel: string; equipe: string | null; liberado: boolean }
+
+export function acessoDds(): Promise<{ pode: boolean }> {
+  return apiFetch('/permissoes/dds', { cache: 'no-store' });
+}
+
+export function listarUsuariosDds(): Promise<UsuarioDds[]> {
+  return apiFetch<UsuarioDds[]>('/permissoes/dds/usuarios', { cache: 'no-store' });
+}
+
+export function liberarDds(usuarioId: string, liberado: boolean): Promise<UsuarioDds[]> {
+  return apiFetch<UsuarioDds[]>('/permissoes/dds/usuarios', {
+    method: 'PUT',
+    body: JSON.stringify({ usuarioId, liberado }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}

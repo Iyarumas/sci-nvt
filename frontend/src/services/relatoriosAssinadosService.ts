@@ -21,7 +21,7 @@ export interface DocumentoRelatorio {
 /** Primeiro dia em que cada documento passou a ser assinado pelo sistema (antes disso: "fora do Autentique"). */
 export const INICIO_AUTENTIQUE: Record<TipoEnvioAssinatura, string> = {
   ptrba: '2026-11-06', lro: '2026-11-06', troca: '2026-11-07', tpepr: '2026-11-08', taf: '2026-11-08',
-  posicionamento: '2026-11-08', temporesposta: '2026-11-10', bona: '2026-11-10',
+  posicionamento: '2026-11-08', temporesposta: '2026-11-10', bona: '2026-11-10', dds: '2026-12-30',
 };
 
 export async function listarDocumentosRelatorio(tipo: TipoEnvioAssinatura, ano: number, mes: number): Promise<DocumentoRelatorio[]> {

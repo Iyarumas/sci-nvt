@@ -12,6 +12,7 @@ export const ALLOWED_TABLES = new Set([
   'checklists',
   'conferencias',
   'convites',
+  'dds',
   'document_fields',
   'document_fills',
   'document_signers',

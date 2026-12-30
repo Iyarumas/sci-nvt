@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ChevronDown, Home } from 'lucide-react';
 import { useSidebar } from '../../hooks/useSidebar';
 import { useAuth } from '../../context/AuthContext';
+import { useAcessoDds } from '../../hooks/useAcessoDds';
 import { Tooltip } from '../ui/Tooltip';
 import { DailyOperationsTutorial } from '../ui/DailyOperationsTutorial';
 import { menuItems } from '../../services/menuData';
@@ -32,8 +33,10 @@ function isVisible(
   canViewRelatorios: boolean,
   canViewRelatoriosPtrBa: boolean,
   isDeveloper: boolean,
+  canUseDds: boolean,
 ): boolean {
   if (item.developerOnly && !isDeveloper) return false;
+  if (item.ddsOnly && !canUseDds) return false;
   if (item.adminOnly && !isAdmin) return false;
   if (item.adminOrGsOnly && !canViewCadastroCompleto) return false;
   if (item.arquivoOnly && !canViewArquivo) return false;
@@ -41,11 +44,11 @@ function isVisible(
   if (item.ptrBaRelatoriosOnly && !canViewRelatoriosPtrBa) return false;
   if (item.relatoriosOnly && !canViewRelatorios) {
     if (!item.children) return false;
-    const visibleChildren = item.children.filter(c => isVisible(c, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper));
+    const visibleChildren = item.children.filter(c => isVisible(c, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper, canUseDds));
     return visibleChildren.length > 0;
   }
   if (item.children) {
-    const visibleChildren = item.children.filter(c => isVisible(c, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper));
+    const visibleChildren = item.children.filter(c => isVisible(c, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper, canUseDds));
     if (visibleChildren.length === 0) return false;
   }
   return true;
@@ -60,10 +63,11 @@ function filterMenu(
   canViewRelatorios: boolean,
   canViewRelatoriosPtrBa: boolean,
   isDeveloper: boolean,
+  canUseDds: boolean,
 ): MenuItemType[] {
-  return items.filter(item => isVisible(item, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper)).map(item => {
+  return items.filter(item => isVisible(item, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper, canUseDds)).map(item => {
     if (item.children) {
-      return { ...item, children: filterMenu(item.children, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper) };
+      return { ...item, children: filterMenu(item.children, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, isDeveloper, canUseDds) };
     }
     return item;
   });
@@ -209,9 +213,10 @@ export function Sidebar() {
   const [canViewCertificacoes, setCanViewCertificacoes] = useState(() => podeVerCertificacoesBase(user));
   const [canViewRelatorios, setCanViewRelatorios] = useState(() => podeVerRelatoriosBase(user));
   const [canViewRelatoriosPtrBa, setCanViewRelatoriosPtrBa] = useState(() => podeVerRelatoriosPtrBaBase(user));
+  const canUseDds = useAcessoDds() === true;
   const visibleMenu = isComunicante(user)
     ? menuComunicante(menuItems)
-    : filterMenu(menuItems, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, user?.role === 'desenvolvedor');
+    : filterMenu(menuItems, isAdmin, canViewCadastroCompleto, canViewArquivo, canViewCertificacoes, canViewRelatorios, canViewRelatoriosPtrBa, user?.role === 'desenvolvedor', canUseDds);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const asideRef = useRef<HTMLElement>(null);

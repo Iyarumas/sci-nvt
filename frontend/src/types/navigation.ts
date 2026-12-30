@@ -8,6 +8,8 @@ export interface MenuItem {
   children?: MenuItem[];
   adminOnly?: boolean;
   developerOnly?: boolean;
+  /** Só o desenvolvedor e quem ele liberou no DDS. */
+  ddsOnly?: boolean;
   adminOrGsOnly?: boolean;
   arquivoOnly?: boolean;
   certificacoesOnly?: boolean;

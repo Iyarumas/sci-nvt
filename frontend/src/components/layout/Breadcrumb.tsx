@@ -46,6 +46,7 @@ export function Breadcrumb() {
     configuracoes: 'Configurações',
     auditoria: 'Auditoria de exclusões',
     'pre-preenchimentos': 'Pré-preenchimentos',
+    dds: 'DDS',
     permissoes: 'Permissões',
     central: 'Central',
     'inicio-plantao': 'Início de plantão',

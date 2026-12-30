@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { AuthUser, isAdmin } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
+import { ACAO_DDS, ehDesenvolvedor, PAPEIS_SEM_DDS, podeUsarDds } from './dds-acesso';
 import { ACOES_VALIDAS, ALCANCES, Alcance, FUNCOES, Funcao, PADRAO, TELAS } from './permissoes.padrao';
 
 export interface CelulaFuncao {
@@ -117,6 +118,37 @@ export class PermissoesService {
     }
     for (const e of excecoes) acoes[e.acao] = e.alcance;
     return { acessoTotal: false, funcao: eu?.funcao ?? null, equipe: eu?.equipe ?? null, acoes };
+  }
+
+  async acessoDds(user: AuthUser) {
+    return { pode: await podeUsarDds(this.database, user) };
+  }
+
+  /** Quem o desenvolvedor pode liberar no DDS e quem já está liberado. */
+  async usuariosDds(user: AuthUser) {
+    if (!ehDesenvolvedor(user)) throw new ForbiddenException('Só o desenvolvedor controla o acesso ao DDS.');
+    const [usuarios, salvas] = await Promise.all([
+      this.usuarios(),
+      this.database.query<{ usuario_id: string }>(`SELECT usuario_id FROM permissao_usuario WHERE acao = $1 AND alcance = 'todas'`, [ACAO_DDS]),
+    ]);
+    const liberados = new Set(salvas.rows.map(row => row.usuario_id));
+    return usuarios.filter(u => !PAPEIS_SEM_DDS.includes(u.papel))
+      .map(u => ({ id: u.id, nome: u.nome, username: u.username, papel: u.papel, equipe: u.equipe, liberado: liberados.has(u.id) }));
+  }
+
+  async liberarDds(user: AuthUser, usuarioId: string, liberado: boolean) {
+    const usuarios = await this.usuariosDds(user);
+    if (!usuarios.some(u => u.id === usuarioId)) throw new BadRequestException('Este usuário não pode ser liberado no DDS.');
+    if (liberado) {
+      await this.database.query(
+        `INSERT INTO permissao_usuario (usuario_id, acao, alcance, atualizado_por, atualizado_em) VALUES ($1, $2, 'todas', $3, now())
+         ON CONFLICT (usuario_id, acao) DO UPDATE SET alcance = 'todas', atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()`,
+        [usuarioId, ACAO_DDS, user.username],
+      );
+    } else {
+      await this.database.query('DELETE FROM permissao_usuario WHERE usuario_id = $1 AND acao = $2', [usuarioId, ACAO_DDS]);
+    }
+    return this.usuariosDds(user);
   }
 
   async salvar(user: AuthUser, funcoes: MudancaFuncao[], usuarios: MudancaUsuario[]) {

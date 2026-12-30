@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Info, KeyRound, RotateCcw, Save, Search, UserCog, X } from 'lucide-react';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { PageTitle } from '../../components/layout/PageTitle';
+import { useAuth } from '../../context/AuthContext';
+import { PermissoesDds } from './PermissoesDds';
 import {
   listarPermissoes,
   salvarPermissoes,
@@ -21,7 +23,7 @@ const COR_ALCANCE: Record<Alcance, string> = {
 };
 const PROXIMO: Record<Alcance, Alcance> = { nao: 'equipe', equipe: 'todas', todas: 'nao' };
 
-type Aba = 'funcao' | 'usuario' | 'excecoes';
+type Aba = 'funcao' | 'usuario' | 'excecoes' | 'dds';
 
 function Pilula({ alcance, onClick, destaque, titulo, compacto }: {
   alcance: Alcance; onClick?: () => void; destaque?: 'alterado' | 'excecao' | null; titulo?: string; compacto?: boolean;
@@ -37,6 +39,8 @@ function Pilula({ alcance, onClick, destaque, titulo, compacto }: {
 }
 
 export default function Permissoes() {
+  // O DDS só o desenvolvedor controla: os outros administradores nem veem a aba (o servidor também recusa).
+  const desenvolvedor = useAuth().user?.role === 'desenvolvedor';
   const [dados, setDados] = useState<DadosPermissoes | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -170,35 +174,38 @@ export default function Permissoes() {
     <PageContainer>
       <PageTitle icon={KeyRound} title="Permissões" subtitle="O que cada função e cada usuário pode fazer em cada tela." />
 
-      <div className="mb-4 flex gap-2 rounded-xl border border-aviation-200 bg-aviation-50/60 px-4 py-3 text-sm text-aviation-800 dark:border-aviation-800/50 dark:bg-aviation-900/15 dark:text-aviation-200">
+      {aba !== 'dds' && <div className="mb-4 flex gap-2 rounded-xl border border-aviation-200 bg-aviation-50/60 px-4 py-3 text-sm text-aviation-800 dark:border-aviation-800/50 dark:bg-aviation-900/15 dark:text-aviation-200">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
           A grade começa com as regras que o sistema já usa hoje. Administrador e Desenvolvedor têm acesso total e não aparecem aqui.
           <strong> Nesta primeira etapa as alterações ficam registradas, mas ainda não mudam o que cada pessoa consegue fazer</strong>;
           nas próximas, as telas e o servidor passam a seguir esta grade.
         </p>
-      </div>
+      </div>}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" className="inline-flex rounded-xl border border-graphite-200 bg-graphite-50 p-1 dark:border-border-dark dark:bg-surface-card">
           {abaBtn('funcao', 'Por função')}
           {abaBtn('usuario', 'Por usuário')}
           {abaBtn('excecoes', `Exceções (${excecoesLista.length})`)}
+          {desenvolvedor && abaBtn('dds', 'DDS')}
         </div>
-        {aba !== 'excecoes' && (
+        {aba !== 'excecoes' && aba !== 'dds' && (
           <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-graphite-400" />
             <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Procurar tela ou ação"
               className="w-full rounded-xl border border-graphite-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-aviation-500 dark:border-border-dark dark:bg-surface-card dark:text-graphite-100" />
           </div>
         )}
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-graphite-500 dark:text-graphite-400">
+        {aba !== 'dds' && <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-graphite-500 dark:text-graphite-400">
           {(['nao', 'equipe', 'todas'] as Alcance[]).map(a => <Pilula key={a} alcance={a} />)}
-        </div>
+        </div>}
       </div>
 
       {erro && <p className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300">{erro}</p>}
       {aviso && <p className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-900/20 dark:text-emerald-300">{aviso}</p>}
+
+      {aba === 'dds' && desenvolvedor && <PermissoesDds />}
 
       {/* ───── Por função ───── */}
       {aba === 'funcao' && (

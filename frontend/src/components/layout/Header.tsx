@@ -304,6 +304,7 @@ function getPageTitle(pathname: string): string {
     'treinamentos/posicionamento': 'Posicionamento',
     'treinamentos/tempo-resposta': 'Tempo Resposta',
     'funcionarios/substituicoes': 'Substituições',
+    dds: 'DDS',
     arquivo: 'Arquivo',
     ocorrencias: 'BONA/REA',
     inspecoes: 'Inspeções',

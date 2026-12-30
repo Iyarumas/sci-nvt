@@ -96,8 +96,7 @@ export class EnviosController {
 
   @Get(':id/pdf')
   async pdf(@Param('id') id: string, @Req() request: Request, @Res() response: Response) {
-    usuario(request);
-    const arquivo = await this.envios.pdfAssinado(id);
+    const arquivo = await this.envios.pdfAssinado(usuario(request), id);
     response.setHeader('Content-Type', 'application/pdf');
     response.setHeader('Content-Disposition', `attachment; filename="${arquivo.filename}"`);
     arquivo.stream.pipe(response);

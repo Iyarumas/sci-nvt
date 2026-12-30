@@ -23,8 +23,10 @@ import { posicaoEquipagem, posicaoMotorista, posicaoRodapePosicionamento } from 
 import { posicaoEquipagemTempoResposta, posicaoMotoristaTempoResposta, posicaoRodapeTempoResposta } from './posicoes-tempo-resposta';
 import type { AssinaturaAutentique, PosicaoAutentique } from './autentique-api.service';
 import { posicaoNaLinhaBona, validarLinhasBona } from './posicoes-bona';
+import { exigirAcessoDds } from '../permissoes/dds-acesso';
+import { posicoesDds, validarLinhasDds } from './posicoes-dds';
 
-export const TIPOS_ENVIO = new Set(['ptrba', 'lro', 'troca', 'tpepr', 'taf', 'posicionamento', 'temporesposta', 'bona']);
+export const TIPOS_ENVIO = new Set(['ptrba', 'lro', 'troca', 'tpepr', 'taf', 'posicionamento', 'temporesposta', 'bona', 'dds']);
 
 /** Tabela, nome e regras de cada tipo de documento enviado para assinatura. */
 const DOCUMENTOS: Record<string, { tabela: string; nome: string; pasta: string; criador: string }> = {
@@ -36,6 +38,7 @@ const DOCUMENTOS: Record<string, { tabela: string; nome: string; pasta: string; 
   posicionamento: { tabela: 'exercicios_posicionamento', nome: 'Exercício de Posicionamento', pasta: 'POSICIONAMENTO', criador: 'created_by' },
   temporesposta: { tabela: 'treinamentos_tempo_resposta', nome: 'Tempo Resposta', pasta: 'TEMPO RESPOSTA', criador: 'created_by' },
   bona: { tabela: 'ocorrencias_operacionais', nome: 'BONA', pasta: 'BONA', criador: 'created_by' },
+  dds: { tabela: 'dds', nome: 'DDS', pasta: 'DDS', criador: 'created_by' },
 };
 
 /** Colunas de cada tipo para o relatório mensal (expressões SQL sobre a tabela "t"). */
@@ -215,7 +218,7 @@ export interface EnviarInput {
   pdf?: Buffer;
   /** Nome do arquivo gerado no sistema (ex.: "03-11-2026 NVT PTRBA DELTA.pdf"). */
   nomeArquivo?: string;
-  /** LRO: página e altura de cada linha de assinatura, medidas ao gerar o PDF. */
+  /** LRO, BONA e DDS: página e altura de cada linha de assinatura, medidas ao gerar o PDF. */
   linhasAssinatura?: unknown;
 }
 
@@ -311,7 +314,9 @@ export class EnviosService {
     return envio.autentique_document_id.startsWith('simulado-');
   }
 
-  private podeGerir(user: AuthUser, envio?: Pick<EnvioRow, 'enviado_por_id'>): boolean {
+  private podeGerir(user: AuthUser, envio?: Pick<EnvioRow, 'enviado_por_id' | 'tipo'>): boolean {
+    // Quem chega a um envio de DDS já passou pela liberação do desenvolvedor.
+    if (envio?.tipo === 'dds') return true;
     if (isAdmin(user) || PAPEIS_GESTAO.has(user.role)) return true;
     return !!envio && envio.enviado_por_id === user.id;
   }
@@ -367,6 +372,7 @@ export class EnviosService {
 
   async listar(user: AuthUser, tipo: string, referencias: string[]) {
     this.validarTipo(tipo);
+    if (tipo === 'dds') await exigirAcessoDds(this.database, user);
     // Sem referências, lista todos os envios ativos do tipo (a tela filtra por mês e equipe).
     const ids = referencias.filter(id => /^[0-9a-f-]{36}$/i.test(id));
     if (referencias.length && !ids.length) return [];
@@ -415,6 +421,8 @@ export class EnviosService {
   }
 
   private async verificarPermissaoEnvio(user: AuthUser, tipo: string, referenciaId: string) {
+    // O DDS vai para todo mundo de uma vez: só o desenvolvedor e quem ele liberou enviam.
+    if (tipo === 'dds') return exigirAcessoDds(this.database, user);
     if (this.podeGerir(user)) return;
     if (!/^[0-9a-f-]{36}$/i.test(referenciaId)) throw new NotFoundException('Documento não encontrado.');
     const doc = DOCUMENTOS[tipo];
@@ -791,6 +799,8 @@ export class EnviosService {
           ? await this.resolverSignatarios((await this.participantesTpepr(input.referenciaId)).participantes)
           : input.tipo === 'taf'
             ? await this.previaTaf(input.referenciaId)
+            : input.tipo === 'dds'
+              ? await this.previaDds(input.referenciaId)
             : input.tipo === 'bona'
               ? await this.resolverSignatarios((await this.participantesBona(input.referenciaId, input.chefeEquipe)).participantes)
               : input.tipo === 'posicionamento' || input.tipo === 'temporesposta'
@@ -810,6 +820,7 @@ export class EnviosService {
     if (input.tipo === 'taf') return this.enviarTaf(user, input, input.pdf);
     if (input.tipo === 'posicionamento' || input.tipo === 'temporesposta') return this.enviarExercicio(input.tipo, user, input, input.pdf);
     if (input.tipo === 'bona') return this.enviarBona(user, input, input.pdf);
+    if (input.tipo === 'dds') return this.enviarDds(user, input, input.pdf);
 
     const registro = await this.database.query<{ data: unknown; is_apoc: boolean; origem_ptrba_id: string | null; equipe: string }>(
       'SELECT data, is_apoc, origem_ptrba_id, equipe FROM ptrba_completo_registros WHERE id = $1',
@@ -1187,6 +1198,89 @@ export class EnviosService {
     }
   }
 
+  /**
+   * DDS: assina quem ficou como "assina" na lista conferida e salva antes do envio. O e-mail vem do cadastro;
+   * só quem foi incluído à mão (não está no efetivo) usa o e-mail digitado na lista.
+   */
+  private async participantesDds(referenciaId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(referenciaId)) throw new NotFoundException('DDS não encontrado.');
+    const result = await this.database.query<{
+      mes: number; ano: number;
+      pessoas: { id: string; nome: string; cargo: string; situacao: string; incluida?: boolean; email?: string }[];
+    }>('SELECT mes, ano, pessoas FROM dds WHERE id = $1', [referenciaId]);
+    const dds = result.rows[0];
+    if (!dds) throw new NotFoundException('DDS não encontrado.');
+    const assinam = (Array.isArray(dds.pessoas) ? dds.pessoas : []).filter(p => p.situacao === 'assina');
+    if (!assinam.length) throw new BadRequestException('O DDS não tem ninguém para assinar.');
+    const nomes = assinam.map(p => normalizarNome(p.nome));
+    const repetido = assinam.find((_, i) => nomes.indexOf(nomes[i]) !== i);
+    if (repetido) throw new BadRequestException(`${repetido.nome} aparece mais de uma vez na lista.`);
+    return {
+      data: `${dds.ano}-${String(dds.mes).padStart(2, '0')}-01`,
+      assinam,
+      participantes: assinam.map(p => ({ funcao: String(p.cargo ?? '').replace(/[*,]/g, ''), nomeCompleto: p.nome })) as ParticipanteEnvio[],
+      emailsDigitados: new Map(assinam.filter(p => p.incluida).map(p => [normalizarNome(p.nome), String(p.email ?? '').trim()])),
+    };
+  }
+
+  private async previaDds(referenciaId: string) {
+    const { participantes, emailsDigitados } = await this.participantesDds(referenciaId);
+    return this.resolverSignatarios(participantes, undefined, emailsDigitados);
+  }
+
+  /** DDS: todos recebem juntos e cada um assina (e data) na linha dele. Fica assinado quando todos assinarem. */
+  private async enviarDds(user: AuthUser, input: EnviarInput, pdf: Buffer) {
+    const { data, assinam, participantes, emailsDigitados } = await this.participantesDds(input.referenciaId);
+    const ativos = await documentosComEnvioAtivo(this.database, 'dds', [input.referenciaId]);
+    if (ativos.size) throw new ConflictException('Este DDS já foi enviado para assinatura.');
+
+    const signatarios = await this.montarSignatarios(participantes, undefined, emailsDigitados);
+    // O PDF e a lista salva têm de ser os mesmos: quem assina precisa ter a linha dele na folha.
+    const linhas = new Map(validarLinhasDds(input.linhasAssinatura).map(l => [l.id, l]));
+    if (linhas.size !== assinam.length || assinam.some(p => !linhas.has(p.id))) {
+      throw new BadRequestException('A lista do DDS não confere com o PDF. Volte, confira as pessoas e gere a prévia de novo.');
+    }
+    const dadosEnvio = { ...input, participantes, chefeEquipe: '' };
+    if (this.modoSimulado) {
+      return this.gravarEnvio(user, dadosEnvio, {
+        documentoId: `simulado-${randomUUID()}`,
+        sandbox: true,
+        signatarios: signatarios.map(s => ({ ...s, signatureId: `simulado-${randomUUID()}` })),
+      });
+    }
+
+    // Mesmo e-mail em mais de uma pessoa só passa no sandbox; aí vira um pedido só com todas as marcações.
+    const porEmailAutentique = new Map<string, SignatarioAutentique>();
+    for (const s of signatarios) {
+      const pessoa = assinam.find(p => normalizarNome(p.nome) === s.chave)!;
+      const posicoes = posicoesDds(linhas.get(pessoa.id)!);
+      const chave = s.email.toLowerCase();
+      const existente = porEmailAutentique.get(chave);
+      if (existente) existente.positions.push(...posicoes);
+      else porEmailAutentique.set(chave, { email: s.email, action: 'SIGN', positions: posicoes });
+    }
+    const nomeArquivo = this.nomeArquivo(input.nomeArquivo, data, '', 'NVT DDS');
+    const pastaId = await this.api.pastaDoMes('NAVEGANTES', DOCUMENTOS.dds.pasta, data);
+    const documento = await this.api.criarDocumento({
+      nome: nomeArquivo.replace(/\.pdf$/i, ''),
+      nomeArquivo,
+      pdf,
+      signatarios: [...porEmailAutentique.values()],
+      pastaId,
+    });
+    const porEmail = new Map(documento.signatures.filter(s => s.email).map(s => [String(s.email).toLowerCase(), s.public_id]));
+    try {
+      return await this.gravarEnvio(user, dadosEnvio, {
+        documentoId: documento.id,
+        sandbox: this.api.sandbox,
+        signatarios: signatarios.map(s => ({ ...s, signatureId: porEmail.get(s.email.toLowerCase()) ?? null })),
+      });
+    } catch (erro) {
+      await this.api.cancelar(documento.id).catch(e => this.logger.error(`Documento ${documento.id} ficou no Autentique: ${(e as Error).message}`));
+      throw erro;
+    }
+  }
+
   /** LRO: chefe e gerente assinam nas linhas medidas pelo gerador do PDF, na página onde caíram. */
   private async enviarLro(user: AuthUser, input: EnviarInput, pdf: Buffer) {
     const registro = await this.database.query<{ data_plantao: string; equipe: string; status: string }>(
@@ -1302,7 +1396,7 @@ export class EnviosService {
   }
 
   async reenviar(user: AuthUser, envioId: string) {
-    const envio = await this.obterEnvio(envioId);
+    const envio = await this.obterEnvio(envioId, user);
     if (!this.podeGerir(user, envio)) throw new ForbiddenException('Você não pode reenviar os avisos deste documento.');
     if (envio.status !== 'aguardando') throw new BadRequestException('Só é possível reenviar avisos de documentos aguardando assinatura.');
     const pendentes = await this.database.query<{ autentique_signature_id: string | null }>(
@@ -1316,7 +1410,7 @@ export class EnviosService {
 
   /** Link pessoal de assinatura de uma pessoa, para mandar pelo WhatsApp. Gera uma vez e guarda. */
   async linkDeAssinatura(user: AuthUser, envioId: string, signatarioId: string) {
-    const envio = await this.obterEnvio(envioId);
+    const envio = await this.obterEnvio(envioId, user);
     if (!this.podeGerir(user, envio)) throw new ForbiddenException('Você não pode ver os links de assinatura deste documento.');
     if (envio.status !== 'aguardando') throw new BadRequestException('Este documento não está aguardando assinatura.');
     if (!/^[0-9a-f-]{36}$/i.test(signatarioId)) throw new NotFoundException('Signatário não encontrado.');
@@ -1337,8 +1431,8 @@ export class EnviosService {
   }
 
   async cancelar(user: AuthUser, envioId: string) {
-    if (!isAdmin(user)) throw new ForbiddenException('Só um administrador pode cancelar o envio.');
-    const envio = await this.obterEnvio(envioId);
+    const envio = await this.obterEnvio(envioId, user);
+    if (envio.tipo !== 'dds' && !isAdmin(user)) throw new ForbiddenException('Só um administrador pode cancelar o envio.');
     if (envio.status === 'cancelado') return { id: envio.id };
     if (!this.ehSimulado(envio)) await this.api.cancelar(envio.autentique_document_id);
     await this.database.query(
@@ -1369,7 +1463,7 @@ export class EnviosService {
 
   /** Botão "Atualizar": consulta o Autentique (R$ 0,001) quando o aviso automático não chegou. */
   async atualizar(user: AuthUser, envioId: string) {
-    const envio = await this.obterEnvio(envioId);
+    const envio = await this.obterEnvio(envioId, user);
     if (this.ehSimulado(envio) || envio.status === 'cancelado') return { status: envio.status };
     // Nada mais a buscar: todo mundo já respondeu e o PDF está guardado.
     const pendentes = await this.database.query(
@@ -1470,14 +1564,16 @@ export class EnviosService {
       this.logger.log(`Envio ${envio.id}: assinatura de ${signatario.nome} trocada no Autentique foi religada pelo nome.`);
     }
 
-    let baAssinaram = signatarios.rows.some(s => !naoSeguraDocumento(s.funcoes));
+    // No DDS todos seguram o documento, inclusive um APOC incluído na lista.
+    const semSegurar = (s: SignatarioRow) => envio.tipo !== 'dds' && naoSeguraDocumento(s.funcoes);
+    let baAssinaram = signatarios.rows.some(s => !semSegurar(s));
     let alguemRecusou = false;
     let mudou = false;
     let alguemAssinou = false;
     for (const signatario of signatarios.rows) {
       const lido = lerPorIdOuEmail(signatario) || religadas.get(signatario.id);
       const status = lido?.rejected ? 'recusado' : lido?.signed ? 'assinado' : 'pendente';
-      const naoSegura = naoSeguraDocumento(signatario.funcoes);
+      const naoSegura = semSegurar(signatario);
       if (status === 'assinado') alguemAssinou = true;
       if (!naoSegura && status !== 'assinado') baAssinaram = false;
       if (!naoSegura && status === 'recusado') alguemRecusou = true;
@@ -1550,21 +1646,22 @@ export class EnviosService {
   }
 
   /** PDF assinado guardado no servidor (baixa do Autentique na hora se ainda não tiver). */
-  async pdfAssinado(envioId: string) {
-    let envio = await this.obterEnvio(envioId);
+  async pdfAssinado(user: AuthUser, envioId: string) {
+    let envio = await this.obterEnvio(envioId, user);
     if (envio.status === 'cancelado') throw new BadRequestException('Este envio foi cancelado.');
     if (!envio.pdf_assinado_url && !this.ehSimulado(envio)) {
       await this.sincronizar(envio);
-      envio = await this.obterEnvio(envioId);
+      envio = await this.obterEnvio(envioId, user);
     }
     if (!envio.pdf_assinado_url) throw new NotFoundException('Ainda ninguém assinou este documento.');
     return this.storage.getFile(BUCKET_ASSINADOS, envio.pdf_assinado_url);
   }
 
-  private async obterEnvio(envioId: string): Promise<EnvioRow> {
+  private async obterEnvio(envioId: string, user: AuthUser): Promise<EnvioRow> {
     if (!/^[0-9a-f-]{36}$/i.test(envioId)) throw new NotFoundException('Envio não encontrado.');
     const result = await this.database.query<EnvioRow>('SELECT * FROM autentique_envios WHERE id = $1', [envioId]);
     if (!result.rows.length) throw new NotFoundException('Envio não encontrado.');
+    if (result.rows[0].tipo === 'dds') await exigirAcessoDds(this.database, user);
     return result.rows[0];
   }
 
@@ -1574,10 +1671,14 @@ export class EnviosService {
 
   /**
    * Cada pessoa entra uma vez so, mesmo que apareca em mais de um lugar (ex.: BA-CE e chefe).
-   * E-mail e celular vem do cadastro, nunca do navegador.
+   * E-mail e celular vem do cadastro, nunca do navegador (menos no DDS, para quem não está no efetivo).
    */
-  private async montarSignatarios(participantes: ParticipanteEnvio[], chefeEquipe?: string): Promise<SignatarioMontado[]> {
-    const pessoas = await this.resolverSignatarios(participantes, chefeEquipe);
+  private async montarSignatarios(
+    participantes: ParticipanteEnvio[],
+    chefeEquipe?: string,
+    emailsDigitados?: Map<string, string>,
+  ): Promise<SignatarioMontado[]> {
+    const pessoas = await this.resolverSignatarios(participantes, chefeEquipe, emailsDigitados);
     const nomes = (problema: Problema) => pessoas.filter(p => p.problema === problema).map(p => p.nome).join(', ');
     const problemas = [
       nomes('sem_cadastro') && `Não encontrado no cadastro: ${nomes('sem_cadastro')}.`,
@@ -1591,6 +1692,7 @@ export class EnviosService {
   private async resolverSignatarios(
     participantes: ParticipanteEnvio[],
     chefeEquipe?: string,
+    emailsDigitados: Map<string, string> = new Map(),
   ): Promise<(SignatarioMontado & { problema: Problema | null })[]> {
     if (!Array.isArray(participantes)) throw new BadRequestException('Lista de participantes inválida.');
     const pessoas = new Map<string, { nome: string; funcoes: string[] }>();
@@ -1619,6 +1721,8 @@ export class EnviosService {
       const chave = normalizarNome(row.nome_completo);
       if (!porNome.has(chave)) porNome.set(chave, { email: String(row.email ?? '').trim(), celular: String(row.celular ?? '').trim() });
     }
+
+    for (const [chave, email] of emailsDigitados) porNome.set(chave, { email, celular: '' });
 
     // O Autentique identifica cada pessoa pelo e-mail: duas pessoas com o mesmo e-mail não dá.
     const usoDoEmail = new Map<string, number>();

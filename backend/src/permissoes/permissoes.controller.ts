@@ -23,6 +23,23 @@ export class PermissoesController {
     return this.permissoes.minhas(usuarioDa(request));
   }
 
+  /** O menu e a tela do DDS perguntam se o usuário logado pode entrar. */
+  @Get('dds')
+  dds(@Req() request: Request) {
+    return this.permissoes.acessoDds(usuarioDa(request));
+  }
+
+  /** Quem está liberado no DDS (só o desenvolvedor vê e muda). */
+  @Get('dds/usuarios')
+  usuariosDds(@Req() request: Request) {
+    return this.permissoes.usuariosDds(usuarioDa(request));
+  }
+
+  @Put('dds/usuarios')
+  liberarDds(@Body() body: { usuarioId?: string; liberado?: boolean }, @Req() request: Request) {
+    return this.permissoes.liberarDds(usuarioDa(request), String(body.usuarioId ?? ''), body.liberado === true);
+  }
+
   @Put()
   salvar(@Body() body: { funcoes?: MudancaFuncao[]; usuarios?: MudancaUsuario[] }, @Req() request: Request) {
     return this.permissoes.salvar(usuarioDa(request), body.funcoes ?? [], body.usuarios ?? []);

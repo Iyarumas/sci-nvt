@@ -12,14 +12,17 @@ import {
 } from '../common/utils/sql';
 import { documentosComEnvioAtivo } from '../autentique/envios.service';
 
-/** Treinamentos que vão para assinatura pelo Autentique: depois de enviados não mudam mais. */
+/** Documentos que vão para assinatura pelo Autentique: depois de enviados não mudam mais. */
 const TABELAS_TREINAMENTO_ASSINADO: Record<string, { tipo: string; nome: string }> = {
   treinamentos_tpepr: { tipo: 'tpepr', nome: 'TP/EPR' },
   treinamentos_taf: { tipo: 'taf', nome: 'TAF' },
   exercicios_posicionamento: { tipo: 'posicionamento', nome: 'exercício' },
   treinamentos_tempo_resposta: { tipo: 'temporesposta', nome: 'Tempo Resposta' },
+  dds: { tipo: 'dds', nome: 'DDS' },
 };
 import { ALLOWED_TABLES } from './resources.config';
+import { AuthUser as UsuarioLogado } from '../auth/auth.types';
+import { exigirAcessoDds } from '../permissoes/dds-acesso';
 
 /** Cadastro de pessoas: só administrador e GS mexem (ver conferirCadastroPessoas). */
 const TABELAS_CADASTRO_PESSOAS = new Set(['bombeiros', 'apocs']);
@@ -139,6 +142,11 @@ export class ResourcesService {
     const sql = `INSERT INTO ${safeTable} (${columnSql}) VALUES ${valuesSql} ${returningSql}`;
     const result = await this.database.query(sql, params);
     return { data: dto.select !== undefined ? result.rows : null, error: null };
+  }
+
+  /** DDS: só o desenvolvedor e quem ele liberou. */
+  exigirAcessoDds(user: UsuarioLogado | undefined): Promise<void> {
+    return exigirAcessoDds(this.database, user);
   }
 
   async update(table: string, dto: UpdateDto): Promise<ResourceResult> {

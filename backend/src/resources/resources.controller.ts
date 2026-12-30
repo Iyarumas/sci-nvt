@@ -17,12 +17,14 @@ export class ResourcesController {
   @Post('query')
   async query(@Param('table') table: string, @Body() dto: ResourceQueryDto, @Req() request: Request) {
     authorizeResource(request.authUser, table, 'query', dto);
+    if (table === 'dds') await this.resources.exigirAcessoDds(request.authUser);
     return sanitizeResourceResult(table, await this.resources.query(table, dto));
   }
 
   @Post('insert')
   async insert(@Param('table') table: string, @Body() dto: InsertDto, @Req() request: Request) {
     authorizeResource(request.authUser, table, 'insert', dto);
+    if (table === 'dds') await this.resources.exigirAcessoDds(request.authUser);
     await this.resources.conferirCadastroPessoas(table, 'insert', dto, request.authUser!);
     if (isComunicante(request.authUser)) await this.resources.conferirAutoriaComunicante(table, 'insert', dto, request.authUser!);
     const result = sanitizeResourceResult(table, await this.resources.insert(table, dto));
@@ -33,6 +35,7 @@ export class ResourcesController {
   @Post('update')
   async update(@Param('table') table: string, @Body() dto: UpdateDto, @Req() request: Request) {
     authorizeResource(request.authUser, table, 'update', dto);
+    if (table === 'dds') await this.resources.exigirAcessoDds(request.authUser);
     await this.resources.conferirCadastroPessoas(table, 'update', dto, request.authUser!);
     if (isComunicante(request.authUser)) await this.resources.conferirAutoriaComunicante(table, 'update', dto, request.authUser!);
     const result = sanitizeResourceResult(table, await this.resources.update(table, dto));
@@ -43,6 +46,7 @@ export class ResourcesController {
   @Post('delete')
   async delete(@Param('table') table: string, @Body() dto: DeleteDto, @Req() request: Request) {
     authorizeResource(request.authUser, table, 'delete', dto);
+    if (table === 'dds') await this.resources.exigirAcessoDds(request.authUser);
     await this.resources.conferirCadastroPessoas(table, 'delete', dto, request.authUser!);
     if (isComunicante(request.authUser)) await this.resources.conferirAutoriaComunicante(table, 'delete', dto, request.authUser!);
     const result = sanitizeResourceResult(table, await this.resources.delete(table, dto, request.authUser));

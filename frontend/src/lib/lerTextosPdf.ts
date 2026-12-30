@@ -17,7 +17,7 @@ export async function lerTextosPdf(dados: ArrayBuffer): Promise<TextoPdf[]> {
       for (const item of conteudo.items) {
         if (!('str' in item) || !item.str.trim()) continue;
         const [, , c, d, x, y] = item.transform as number[];
-        textos.push({ texto: item.str, x, y: topo + height - y, largura: item.width, altura: Math.hypot(c, d) || item.height || 1 });
+        textos.push({ pagina: n, texto: item.str, x, y: topo + height - y, largura: item.width, altura: Math.hypot(c, d) || item.height || 1 });
       }
       topo += height;
     }

@@ -255,6 +255,7 @@ Podes combinar múltiplas skills carregando-as em sequência. A ordem importa:
 |------|------|-----------|
 | `/configuracoes` | Configurações | Definições do sistema |
 | `/auditoria` | Auditoria de exclusões | Histórico de exclusões com conta autenticada, data/hora, módulo e identificação do registro; somente admin/desenvolvedor, com pesquisa, período e paginação |
+| `/dds` | DDS | Diálogo de segurança do mês: folha da empresa + lista de presença conferida, envio para assinatura e quem falta assinar; somente o desenvolvedor e quem ele liberar em Permissões → DDS (os outros administradores não veem). O próximo DDS repete as marcações feitas à mão no anterior |
 | `/pre-preenchimentos` | Pré-preenchimentos | Modelos de Tipo e Descrição por seção (LRO/Ocorrências, Inspeções ou Solicitações — uma por modelo); somente admin/desenvolvedor. Nas três telas, `src/components/ui/PrePreenchimentoSelect.tsx` ("Usar pré-preenchimento") copia o modelo para o formulário e a pessoa completa os trechos com "...."; sem modelos da seção, o seletor não aparece |
 | `/perfil` | Perfil | Perfil do utilizador |
 
@@ -531,7 +532,7 @@ Usar `<SearchSelect>` de `src/components/ui/SearchSelect` para seleção com pes
 
 ### Autentique (assinatura eletrônica) — PTR-BA e LRO
 
-A API do Autentique está integrada no **PTR-BA** (desde 06/11/2026) e no **LRO** (desde 07/11/2026). TAF, TP/EPR, Posicionamento, Tempo Resposta e BONA continuam sendo assinados à mão pelo painel do Autentique. O DDS não vai para o Autentique.
+A API do Autentique está integrada no **PTR-BA** (desde 06/11/2026) e no **LRO** (desde 07/11/2026). TAF, TP/EPR, Posicionamento, Tempo Resposta e BONA continuam sendo assinados à mão pelo painel do Autentique. O **DDS** (`/dds`, tabela `dds`) também vai pelo sistema: só o desenvolvedor e quem ele liberar (Permissões → aba DDS, `backend/src/permissoes/dds-acesso.ts`) entram e enviam, todos os que assinam recebem juntos e cada um assina e data na própria linha (`posicoes-dds.ts` acompanha as colunas de `ddsPdfService.ts`). Quem não está no efetivo pode ser incluído à mão, com e-mail digitado que vale só para o DDS.
 
 - Fluxo: PTR-BA salvo como rascunho; "Enviar para assinatura" fica em Ver detalhes, com confirmação dos e-mails do cadastro. Depois de enviado, o PTR-BA não pode ser editado nem excluído (tela e servidor). Só administrador cancela o envio.
 - Código: `backend/src/autentique/` (`autentique-api.service.ts`, `envios.service.ts`, `posicoes-ptrba.ts`), migration `075_autentique_envios.sql`; tela em `frontend/src/pages/RegistrosDiarios/PTRBAAssinaturas.tsx` e `PTRBACompleto.tsx`.

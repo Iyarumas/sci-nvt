@@ -46,10 +46,9 @@ export const menuItems: MenuItem[] = [
     description: 'Visão geral do sistema com indicadores e métricas operacionais.',
   },
   {
-    // Tudo que é só de administrador fica junto. As contas da Central continuam com o menu próprio (Sidebar).
+    // Tudo que é só de administrador fica junto (cada item diz quem vê; sem nenhum item visível, o grupo some). As contas da Central continuam com o menu próprio (Sidebar).
     label: 'Administradores',
     icon: Settings,
-    adminOnly: true,
     children: [
       {
         label: 'Auditoria de exclusões',
@@ -78,6 +77,13 @@ export const menuItems: MenuItem[] = [
         path: '/pre-preenchimentos',
         description: 'Modelos de Tipo e Descrição para LRO/Ocorrências, Inspeções e Solicitações.',
         adminOnly: true,
+      },
+      {
+        label: 'DDS',
+        icon: FileCheck,
+        path: '/dds',
+        description: 'Lista de presença do Diálogo de Segurança para assinatura.',
+        ddsOnly: true,
       },
       {
         label: 'Permissões',

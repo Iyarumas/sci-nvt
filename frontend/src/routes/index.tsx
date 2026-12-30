@@ -6,6 +6,7 @@ import { Login } from '../pages/Login/Login';
 import { ConviteRegister } from '../pages/Login/ConviteRegister';
 import { AguardandoFuncao } from '../pages/AguardandoFuncao/AguardandoFuncao';
 import { AuthGuard } from '../components/layout/AuthGuard';
+import { AcessoDds } from '../components/layout/AcessoDds';
 import { Loading } from '../components/ui/Loading';
 import { importarComRecarga } from '../lib/recarregarNovaVersao';
 
@@ -105,6 +106,7 @@ export const router = createBrowserRouter([
       { path: 'arquivo/:tipo?', element: <AuthGuard developerOnly>{lazyPage(() => import('../pages/Arquivo/Arquivo'))}</AuthGuard> },
       { path: 'configuracoes', element: lazyPage(() => import('../pages/Configuracoes/Configuracoes')) },
       { path: 'auditoria', element: <AuthGuard adminOnly>{lazyPage(() => import('../pages/Auditoria/Auditoria'))}</AuthGuard> },
+      { path: 'dds', element: <AcessoDds>{lazyPage(() => import('../pages/DDS/DDS'))}</AcessoDds> },
       { path: 'pre-preenchimentos', element: <AuthGuard adminOnly>{lazyPage(() => import('../pages/PrePreenchimentos/PrePreenchimentos'))}</AuthGuard> },
       { path: 'central', element: lazyPage(() => import('../pages/InicioPlantao/Central')) },
       { path: 'inicio-plantao', element: lazyPage(() => import('../pages/InicioPlantao/InicioPlantao')) },

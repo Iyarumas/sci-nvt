@@ -15,13 +15,14 @@ function rowToDds(row: Record<string, unknown>): DdsSalvo {
   };
 }
 
-/** Do mais novo para o mais antigo. Com mês e ano, só os daquele mês. */
-export async function listarDds(filtro?: { mes: number; ano: number }): Promise<DdsSalvo[]> {
+/** Do mais novo para o mais antigo, no mês e no ano pedidos (sem um deles, todos). */
+export async function listarDds(filtro?: { mes?: number; ano?: number }): Promise<DdsSalvo[]> {
   if (!supabase) throw new Error('Supabase não configurado. Verifique as credenciais no arquivo .env');
   let query = supabase.from(TABLE).select('*').order('created_at', { ascending: false });
-  // Sem mês: basta o último, que é o ponto de partida do próximo.
-  if (filtro) query = query.eq('mes', filtro.mes).eq('ano', filtro.ano);
-  else query = query.limit(1);
+  // Sem filtro nenhum: basta o último, que é o ponto de partida do próximo.
+  if (!filtro) query = query.limit(1);
+  if (filtro?.mes) query = query.eq('mes', filtro.mes);
+  if (filtro?.ano) query = query.eq('ano', filtro.ano);
   const { data, error } = await query;
   if (error) throw new Error((error as { message?: string }).message || 'Não foi possível buscar os DDS.');
   return ((data as Record<string, unknown>[] | null) ?? []).map(rowToDds);

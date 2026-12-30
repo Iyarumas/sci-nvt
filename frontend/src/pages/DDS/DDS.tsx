@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Ban, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, FileCheck, Mail, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Ban, ChevronDown, Download, Eye, FileCheck, Mail, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { PageTitle } from '../../components/layout/PageTitle';
 import {
@@ -21,6 +21,9 @@ import { NovoDDS } from './NovoDDS';
 const INTERVALO_ASSINATURAS = 30_000;
 const botao = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-graphite-300/60 bg-white/80 px-4 py-2 text-sm font-semibold text-graphite-700 transition-colors hover:bg-graphite-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-border-dark dark:bg-surface-card dark:text-graphite-200 dark:hover:bg-surface-hover';
 const botaoPrincipal = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-aviation-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-aviation-700';
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+// O mesmo filtro do PTR-BA e do LRO.
+const inputClass = 'rounded-xl border border-graphite-300/60 bg-white/70 px-3 py-2.5 text-sm backdrop-blur-sm transition-all duration-200 hover:border-graphite-300/70 focus:border-aviation-500/50 focus:bg-white focus:ring-2 focus:ring-aviation-500/10 dark:border-border-dark dark:bg-surface-card dark:text-graphite-100 dark:focus:border-aviation-400/50 dark:focus:bg-surface-elevated';
 const textoFraco = 'text-graphite-600 dark:text-graphite-400';
 const textoForte = 'text-graphite-900 dark:text-graphite-100';
 
@@ -46,7 +49,8 @@ function ListaAssinantes({ titulo, pessoas, envio, vazio }: { titulo: string; pe
 
 export default function DDS() {
   const [criando, setCriando] = useState(false);
-  const [mesAno, setMesAno] = useState(() => hojeLocalISO().slice(0, 7));
+  const [ano, setAno] = useState(() => Number(hojeLocalISO().slice(0, 4)));
+  const [mes, setMes] = useState(() => Number(hojeLocalISO().slice(5, 7)));
   const [lista, setLista] = useState<DdsSalvo[] | null>(null);
   const [envios, setEnvios] = useState<Record<string, EnvioAssinatura>>({});
   const [aberto, setAberto] = useState<string | null>(null);
@@ -55,8 +59,10 @@ export default function DDS() {
   const [aviso, setAviso] = useState('');
   const pedido = useRef(0);
 
-  const [ano, mes] = mesAno.split('-').map(Number);
-  const nomeMes = new Date(ano, mes - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const anoAtual = Number(hojeLocalISO().slice(0, 4));
+  const anos = Array.from({ length: 5 }, (_, i) => anoAtual - i);
+  // Em dezembro dá para mandar o DDS de janeiro: o ano dele entra na lista.
+  if (ano > anoAtual) anos.unshift(ano);
 
   const carregar = useCallback(async () => {
     const atual = ++pedido.current;
@@ -85,12 +91,6 @@ export default function DDS() {
     const id = setInterval(() => { if (!document.hidden) void carregar(); }, INTERVALO_ASSINATURAS);
     return () => clearInterval(id);
   }, [temAguardando, criando, carregar]);
-
-  function mudarMes(passo: number) {
-    const data = new Date(ano, mes - 1 + passo, 1);
-    setAberto(null);
-    setMesAno(`${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`);
-  }
 
   async function agir(envio: EnvioAssinatura, acao: () => Promise<string | void>) {
     setOcupado(envio.id);
@@ -142,7 +142,8 @@ export default function DDS() {
         <PageTitle icon={FileCheck} title="Novo DDS" subtitle="Coloque a folha da empresa, confira as pessoas e mande para assinatura." />
         <NovoDDS onVoltar={() => setCriando(false)}
           onEnviado={(enviado, quantas) => {
-            setMesAno(enviado);
+            setAno(Number(enviado.slice(0, 4)));
+            setMes(Number(enviado.slice(5, 7)));
             setCriando(false);
             setErro('');
             setAviso(`DDS enviado para ${quantas} ${quantas === 1 ? 'pessoa' : 'pessoas'}. Cada uma recebe o link por e-mail.`);
@@ -153,13 +154,19 @@ export default function DDS() {
 
   return (
     <PageContainer>
-      <PageTitle icon={FileCheck} title="DDS" subtitle="Diálogos de segurança do mês, com quem assinou e quem falta." />
+      <PageTitle icon={FileCheck} title="DDS" subtitle="Diálogos de segurança, com quem assinou e quem falta." />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label="Mês anterior" className={`${botao} w-11 px-0`} onClick={() => mudarMes(-1)}><ChevronLeft className="h-4 w-4" /></button>
-          <h2 className={`min-w-44 text-center text-base font-semibold first-letter:uppercase ${textoForte}`} aria-live="polite">{nomeMes}</h2>
-          <button type="button" aria-label="Próximo mês" className={`${botao} w-11 px-0`} onClick={() => mudarMes(1)}><ChevronRight className="h-4 w-4" /></button>
+        <div className="flex flex-wrap items-center gap-3">
+          <select aria-label="Filtrar por ano" value={ano || ''} onChange={e => { setAberto(null); setAno(Number(e.target.value)); }} className={inputClass}>
+            <option value="">Todos os anos</option>
+            {anos.map(a => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <select aria-label="Filtrar por mês" value={mes || ''} onChange={e => { setAberto(null); setMes(Number(e.target.value)); }} className={inputClass}>
+            <option value="">Todos os meses</option>
+            {MESES.map((nome, i) => <option key={nome} value={i + 1}>{nome}</option>)}
+          </select>
+          {lista && <p className="text-sm text-graphite-500 dark:text-graphite-400" aria-live="polite">{lista.length} DDS</p>}
         </div>
         <button type="button" className={botaoPrincipal} onClick={() => setCriando(true)}><Plus className="h-4 w-4" /> Novo DDS</button>
       </div>
@@ -169,7 +176,7 @@ export default function DDS() {
 
       {!lista ? !erro && <p role="status" className={`text-sm ${textoFraco}`}>Buscando os DDS...</p> : !lista.length ? (
         <p className={`rounded-2xl border border-dashed border-graphite-300 px-6 py-12 text-center text-sm dark:border-border-dark ${textoFraco}`}>
-          Nenhum DDS neste mês. Clique em “Novo DDS” para colocar a folha da empresa.
+          {ano && mes ? 'Nenhum DDS neste mês.' : 'Nenhum DDS neste período.'} Clique em “Novo DDS” para colocar a folha da empresa.
         </p>
       ) : (
         <ul className="space-y-3">
@@ -187,6 +194,7 @@ export default function DDS() {
                   <span className="min-w-0 flex-1 basis-64">
                     <span className={`block break-words text-sm font-bold ${textoForte}`}>{d.assunto}</span>
                     <span className={`mt-0.5 block text-xs ${textoFraco}`}>
+                      {(!ano || !mes) && `${MESES[d.mes - 1]} de ${d.ano} · `}
                       {envio ? `Enviado em ${formatarDataBR(envio.enviadoEm)} por ${envio.enviadoPorNome || '-'}` : `Criado em ${formatarDataBR(d.createdAt)}, ainda não enviado`}
                     </span>
                   </span>
